@@ -270,8 +270,8 @@ fn spawn_paddle(
         .spawn((
             gameplay::paddle::components::Paddle,
             Name::new("Player Paddle"),
-            collider.clone(),
             (
+                collider.clone(),
                 physics::components::Velocity(Vec3::ZERO),
                 physics::components::KinematicBody,
             ),

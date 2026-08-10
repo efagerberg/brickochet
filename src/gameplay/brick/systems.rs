@@ -58,7 +58,7 @@ pub fn spawn_brick_wall(
         let pos = Vec3::new(
             enemy_goal_transform.translation.x - total_width * 0.5 + x as f32 * brick_size.x,
             enemy_goal_transform.translation.y - total_height * 0.5 + y as f32 * brick_size.y,
-            enemy_goal_transform.translation.z + wall_depth,
+            enemy_goal_transform.translation.z + wall_depth + 0.1,
         );
 
         let brick_asset = brick_handles[*asset_index];
