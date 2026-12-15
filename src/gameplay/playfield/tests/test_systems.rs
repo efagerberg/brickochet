@@ -61,8 +61,6 @@ fn run_tracking(app: &mut App, ball_z: f32) -> (Entity, Entity) {
     (ball_entity, line_entity)
 }
 
-use std::f32::EPSILON;
-
 struct WallCollisionHandlerCase {
     position: Vec3,
     velocity: Vec3,
@@ -190,7 +188,7 @@ fn setup_wall_collision_case(app: &mut App, case: &WallCollisionHandlerCase) -> 
 
 fn assert_vec3_eq(actual: Vec3, expected: Vec3, label: &str) {
     assert!(
-        (actual - expected).length() < EPSILON,
+        (actual - expected).length() < f32::EPSILON,
         "{}: expected {:?}, got {:?}",
         label,
         expected,
@@ -200,7 +198,7 @@ fn assert_vec3_eq(actual: Vec3, expected: Vec3, label: &str) {
 
 fn assert_vec2_eq(actual: Vec2, expected: Vec2, label: &str) {
     assert!(
-        (actual - expected).length() < EPSILON,
+        (actual - expected).length() < f32::EPSILON,
         "{}: expected {:?}, got {:?}",
         label,
         expected,

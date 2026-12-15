@@ -1,54 +1,99 @@
-use bevy::prelude::*;
+use bevy::{picking, prelude::*, ui, ui_widgets};
 use test_case::test_case;
 
 use crate::main_menu::{components, systems};
 use crate::states;
 use crate::test_utils;
 
-/// A struct representing a single test case for the button system
+/// A test case for the button appearance system.
 #[derive(Debug)]
 struct ButtonTestCase {
-    interaction: Interaction,
+    hovered: bool,
+    pressed: bool,
     selected: bool,
     expected_color: Color,
 }
 
-/// Sets up a minimal Bevy app with the button system and spawns a test button.
-/// Returns the app and the spawned entity.
-fn setup_button_test(interaction: Interaction, selected: bool) -> (App, Entity) {
+fn setup_button_test(case: &ButtonTestCase) -> (App, Entity) {
     let mut app = App::new();
-
-    app.add_plugins((
-        MinimalPlugins,
-        bevy::state::app::StatesPlugin,
-        states::plugin,
-    ));
+    app.add_plugins(MinimalPlugins);
     app.add_systems(Update, systems::button_system);
 
-    let entity = app
-        .world_mut()
-        .spawn(Button)
-        .insert(BackgroundColor(systems::NORMAL_BUTTON))
-        .insert(components::MenuButtonAction::Play)
-        .insert(interaction)
-        .id();
+    let hovered = picking::hover::Hovered(case.hovered);
 
-    if selected {
-        app.world_mut()
-            .entity_mut(entity)
-            .insert(components::SelectedOption);
-    }
+    app.world_mut().spawn((
+        ui_widgets::Button,
+        hovered,
+        BackgroundColor(systems::NORMAL_BUTTON),
+    ));
+
+    let entity = {
+        let mut button = app.world_mut().spawn((
+            ui_widgets::Button,
+            hovered,
+            BackgroundColor(systems::NORMAL_BUTTON),
+        ));
+
+        if case.pressed {
+            button.insert(ui::Pressed);
+        }
+        if case.selected {
+            button.insert(components::SelectedOption);
+        }
+
+        button.id()
+    };
 
     (app, entity)
 }
 
-#[test_case(ButtonTestCase { interaction: Interaction::None, selected: false, expected_color: systems::NORMAL_BUTTON } ; "none + not selected")]
-#[test_case(ButtonTestCase { interaction: Interaction::Hovered, selected: false, expected_color: systems::HOVERED_BUTTON } ; "hovered + not selected")]
-#[test_case(ButtonTestCase { interaction: Interaction::Hovered, selected: true, expected_color: systems::HOVERED_PRESSED_BUTTON } ; "hovered + selected")]
-#[test_case(ButtonTestCase { interaction: Interaction::Pressed, selected: false, expected_color: systems::PRESSED_BUTTON } ; "pressed + not selected")]
-#[test_case(ButtonTestCase { interaction: Interaction::None, selected: true, expected_color: systems::PRESSED_BUTTON } ; "none + selected")]
-fn test_button_system_struct_cases(case: ButtonTestCase) {
-    let (mut app, entity) = setup_button_test(case.interaction, case.selected);
+#[test_case(
+    ButtonTestCase {
+        hovered: false,
+        pressed: false,
+        selected: false,
+        expected_color: systems::NORMAL_BUTTON,
+    };
+    "idle"
+)]
+#[test_case(
+    ButtonTestCase {
+        hovered: true,
+        pressed: false,
+        selected: false,
+        expected_color: systems::HOVERED_BUTTON,
+    };
+    "hovered"
+)]
+#[test_case(
+    ButtonTestCase {
+        hovered: true,
+        pressed: false,
+        selected: true,
+        expected_color: systems::HOVERED_PRESSED_BUTTON,
+    };
+    "hovered and selected"
+)]
+#[test_case(
+    ButtonTestCase {
+        hovered: false,
+        pressed: true,
+        selected: false,
+        expected_color: systems::PRESSED_BUTTON,
+    };
+    "pressed"
+)]
+#[test_case(
+    ButtonTestCase {
+        hovered: false,
+        pressed: false,
+        selected: true,
+        expected_color: systems::PRESSED_BUTTON,
+    };
+    "selected"
+)]
+fn test_button_system(case: ButtonTestCase) {
+    let (mut app, entity) = setup_button_test(&case);
     app.update();
 
     let color = app.world().get::<BackgroundColor>(entity).unwrap().0;
@@ -58,7 +103,6 @@ fn test_button_system_struct_cases(case: ButtonTestCase) {
 #[derive(Debug)]
 struct MenuActionTestCase {
     action: components::MenuButtonAction,
-    interaction: Interaction,
     should_exit: bool,
     expected_game_state: states::GameState,
     expected_menu_state: states::MenuState,
@@ -66,21 +110,34 @@ struct MenuActionTestCase {
 
 fn setup_menu_action_test(case: &MenuActionTestCase) -> (App, Entity) {
     let mut app = App::new();
-
     app.add_plugins((
         MinimalPlugins,
         bevy::state::app::StatesPlugin,
         states::plugin,
     ));
+    app.add_message::<AppExit>();
+
     app.world_mut()
         .resource_mut::<NextState<states::GameState>>()
         .set(states::GameState::Menu);
-    app.add_systems(Update, systems::menu_action);
 
     let entity = app
         .world_mut()
-        .spawn((Button, case.action, case.interaction))
+        .spawn((ui_widgets::Button, case.action))
         .id();
+
+    match case.action {
+        components::MenuButtonAction::Play => {
+            app.world_mut()
+                .entity_mut(entity)
+                .observe(systems::play_action);
+        }
+        components::MenuButtonAction::Quit => {
+            app.world_mut()
+                .entity_mut(entity)
+                .observe(systems::quit_action);
+        }
+    }
 
     (app, entity)
 }
@@ -88,34 +145,26 @@ fn setup_menu_action_test(case: &MenuActionTestCase) -> (App, Entity) {
 #[test_case(
     MenuActionTestCase {
         action: components::MenuButtonAction::Play,
-        interaction: Interaction::Pressed,
         should_exit: false,
         expected_game_state: states::GameState::Gameplay,
         expected_menu_state: states::MenuState::Disabled,
-    }
-; "when play button pressed, moves to gameplay state")]
+    };
+    "activate play"
+)]
 #[test_case(
     MenuActionTestCase {
         action: components::MenuButtonAction::Quit,
-        interaction: Interaction::Pressed,
         should_exit: true,
-        expected_game_state: states::GameState::Menu, // unchanged
-        expected_menu_state: states::MenuState::Disabled,    // unchanged
-    }
-; "when quit button pressed, exits app")]
-#[test_case(
-    MenuActionTestCase {
-        action: components::MenuButtonAction::Play,
-        interaction: Interaction::Hovered,
-        should_exit: false,
-        expected_game_state: states::GameState::Menu, // unchanged
-        expected_menu_state: states::MenuState::Disabled, // unchanged
-    }
-; "wen play button hovered, no state change but color changes")]
-fn test_menu_action_system(case: MenuActionTestCase) {
-    let (mut app, _entity) = setup_menu_action_test(&case);
-    // Update once for the processing of the system and once for the state change to
-    // take effect
+        expected_game_state: states::GameState::Menu,
+        expected_menu_state: states::MenuState::Disabled,
+    };
+    "activate quit"
+)]
+fn test_menu_action(case: MenuActionTestCase) {
+    let (mut app, entity) = setup_menu_action_test(&case);
+
+    app.world_mut().trigger(ui_widgets::Activate { entity });
+
     app.update();
     app.update();
 
@@ -124,6 +173,7 @@ fn test_menu_action_system(case: MenuActionTestCase) {
 
     assert_eq!(*game_state, case.expected_game_state);
     assert_eq!(*menu_state, case.expected_menu_state);
-    let expected_message_count = if case.should_exit { 1 } else { 0 };
+
+    let expected_message_count = usize::from(case.should_exit);
     test_utils::assertions::assert_message_count::<AppExit>(&app, expected_message_count);
 }

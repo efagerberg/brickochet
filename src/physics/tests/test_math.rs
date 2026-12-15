@@ -1,6 +1,5 @@
 use crate::physics::math;
 use bevy::math::Vec3;
-use std::f32::EPSILON;
 use test_case::test_case;
 
 #[derive(Debug)]
@@ -80,7 +79,7 @@ fn test_sphere_aabb_intersects(case: SphereAabbIntersectsCase) {
 fn test_closest_point_on_aabb(case: ClosestPointCase) {
     let result = math::closest_point_on_aabb(case.point, case.aabb_center, case.half_extents);
     assert!(
-        (result - case.expected).length() < EPSILON,
+        (result - case.expected).length() < f32::EPSILON,
         "expected {:?}, got {:?}",
         case.expected,
         result
@@ -125,7 +124,7 @@ fn test_sphere_aabb_contact_normal(case: ContactNormalCase) {
         case.aabb_half_extents,
     );
     assert!(
-        (normal - case.expected_normal).length() < EPSILON,
+        (normal - case.expected_normal).length() < f32::EPSILON,
         "expected {:?}, got {:?}",
         case.expected_normal,
         normal

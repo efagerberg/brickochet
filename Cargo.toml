@@ -1,19 +1,21 @@
 [package]
 name = "brickochet"
-version = "0.1.0"
+version = "2026.12.15"
 edition = "2024"
 
 [dependencies]
-bevy = "0.19"
-bevy-inspector-egui = "0.37.0"
-rand = "0.9.3"
-serde = "1.0.228"
-bevy_common_assets = { version = "0.17.0", features = ["ron"] }
-bevy_embedded_assets = "0.16"
-bevy_framepace = "0.22"
+bevy = {
+    version = "0.20"
+}
+bevy-inspector-egui = "0.38.0"
+rand = "0.10.5"
+serde = "1.0.230"
+bevy_common_assets = { version = "0.18.0", features = ["ron"] }
+bevy_embedded_assets = "0.17"
+bevy_framepace = "0.23"
 
 [dev-dependencies]
-test-case = "3.3.1"
+test-case = "3.4.1"
 assert_float_eq = "1.2.0"
 
 # No optimization so we can use debugger

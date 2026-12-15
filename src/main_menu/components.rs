@@ -8,11 +8,3 @@ pub enum MenuButtonAction {
 
 #[derive(Component)]
 pub struct SelectedOption;
-
-pub type MenuInteraction<'a> = (&'a Interaction, &'a MenuButtonAction);
-pub type MenuButtonInteraction<'a> = (
-    &'a Interaction,
-    &'a mut BackgroundColor,
-    Option<&'a SelectedOption>,
-);
-pub type RecentButtonInteraction = (Changed<Interaction>, With<Button>);
