@@ -54,11 +54,30 @@ pub fn sweep_sphere_aabb(
     }
 
     let t_hit = t_enter.max(0.0);
-    let relative_contact_point = sphere_position + motion * t_hit;
-    let contact_point = relative_contact_point + aabb_velocity * dt * t_hit;
 
     let mut normal = Vec3::ZERO;
-    normal[enter_axis] = -motion[enter_axis].signum();
+    if t_enter <= 0.0 {
+        // Already overlapping at frame start. motion's sign is unreliable
+        // here, particularly for grazing/shallow-angle contacts where the
+        // normal-axis velocity component is small: sign noise on a
+        // near-zero float can flip the reported normal frame to frame,
+        // which is what produces a sphere jittering against a wall it's
+        // sliding along instead of cleanly separating. Position relative
+        // to the box is stable regardless of how small the approach
+        // velocity is, so use that instead while overlapping.
+        let diff = sphere_position[enter_axis] - aabb_position[enter_axis];
+        let side = if diff == 0.0 {
+            -motion[enter_axis].signum()
+        } else {
+            diff.signum()
+        };
+        normal[enter_axis] = side;
+    } else {
+        normal[enter_axis] = -motion[enter_axis].signum();
+    }
+
+    let relative_contact_point = sphere_position + motion * t_hit;
+    let contact_point = relative_contact_point + aabb_velocity * dt * t_hit;
 
     Some(SweepHit {
         t: t_hit,
@@ -163,6 +182,9 @@ pub fn sweep_sphere_plane(
     // Which side of the plane the sphere started on - needed only to
     // pick the normal's direction, since the crossing solve above is
     // symmetric and doesn't care which way the sphere approached from.
+    // Position-based, same reasoning as the AABB's overlapping case
+    // above: stays stable for shallow/grazing contacts where motion's
+    // sign along the normal axis is too small to be a reliable signal.
     let side = (sphere_position - plane_position)
         .dot(plane_normal)
         .signum();

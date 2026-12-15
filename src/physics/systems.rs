@@ -30,8 +30,16 @@ pub fn apply_velocity(
     let mut entity_to_message: entity::EntityHashMap<&physics::messages::CollisionMessage> =
         entity::EntityHashMap::new();
     for message in messages.read() {
-        entity_to_message.insert(message.a, message);
+        entity_to_message
+            .entry(message.a)
+            .and_modify(|existing| {
+                if message.hit.t < existing.hit.t {
+                    *existing = message
+                }
+            })
+            .or_insert(message);
     }
+
     let delta_secs = time.delta_secs();
     for (entity, mut transform, velocity) in query {
         if let Some(message) = entity_to_message.remove(&entity) {
@@ -76,7 +84,7 @@ pub fn add_curve_velocity(
     }
 }
 
-pub fn detect_sphere_vs_aabb_collisions(
+pub fn detect_collisions(
     spheres: Query<
         (
             Entity,
@@ -90,6 +98,12 @@ pub fn detect_sphere_vs_aabb_collisions(
         Entity,
         &Transform,
         &physics::components::CuboidCollider,
+        Option<&physics::components::Velocity>,
+    )>,
+    planes: Query<(
+        Entity,
+        &Transform,
+        &physics::components::PlaneCollider,
         Option<&physics::components::Velocity>,
     )>,
     time: Res<Time>,
@@ -108,49 +122,11 @@ pub fn detect_sphere_vs_aabb_collisions(
                 b_collider.half_extents,
                 b_velocity.map(|v| v.0).unwrap_or(Vec3::ZERO),
             ) {
-                let is_earlier = earliest
-                    .as_ref()
-                    .map(|(_, prev)| hit.t < prev.t)
-                    .unwrap_or(true);
-                if is_earlier {
+                if earliest.as_ref().map(|(_, p)| hit.t < p.t).unwrap_or(true) {
                     earliest = Some((b_entity, hit));
                 }
             }
         }
-
-        // Take earliest collision event
-        if let Some((b_entity, hit)) = earliest {
-            messages.write(physics::messages::CollisionMessage {
-                a: a_entity,
-                b: b_entity,
-                hit,
-            });
-        }
-    }
-}
-
-pub fn detect_sphere_vs_plane_collisions(
-    spheres: Query<
-        (
-            Entity,
-            &Transform,
-            &physics::components::SphereCollider,
-            &physics::components::Velocity,
-        ),
-        With<physics::components::DynamicBody>,
-    >,
-    planes: Query<(
-        Entity,
-        &Transform,
-        &physics::components::PlaneCollider,
-        Option<&physics::components::Velocity>,
-    )>,
-    time: Res<Time>,
-    mut messages: MessageWriter<physics::messages::CollisionMessage>,
-) {
-    for (a_entity, a_transform, a_collider, a_velocity) in spheres.iter() {
-        let mut earliest: Option<(Entity, physics::math::SweepHit)> = None;
-
         for (b_entity, b_transform, b_collider, b_velocity) in planes.iter() {
             if let Some(hit) = physics::math::sweep_sphere_plane(
                 a_transform.translation,
@@ -162,17 +138,12 @@ pub fn detect_sphere_vs_plane_collisions(
                 b_collider.normal,
                 b_collider.half_extents,
             ) {
-                let is_earlier = earliest
-                    .as_ref()
-                    .map(|(_, prev)| hit.t < prev.t)
-                    .unwrap_or(true);
-                if is_earlier {
+                if earliest.as_ref().map(|(_, p)| hit.t < p.t).unwrap_or(true) {
                     earliest = Some((b_entity, hit));
                 }
             }
         }
 
-        // Take earliest collision event
         if let Some((b_entity, hit)) = earliest {
             messages.write(physics::messages::CollisionMessage {
                 a: a_entity,
@@ -212,8 +183,18 @@ pub fn resolve_collisions(
                 // different contact this same frame) gets its velocity
                 // flipped right back toward the wall, which is what was
                 // producing the stick-then-escape jitter.
+                //
+                // Threshold is a small negative epsilon rather than exact
+                // 0.0: right at a grazing contact, approach_speed can sit
+                // extremely close to zero and flip sign frame to frame
+                // from ordinary float noise. Comparing against -epsilon
+                // instead of 0.0 means a near-zero approach speed
+                // consistently reads as "not closing" rather than
+                // flip-flopping across the exact-zero boundary. Matches
+                // the same COLLISION_SEPARATION_EPSILON scale used for
+                // positional push-out.
                 let approach_speed = velocity.0.dot(message.hit.normal);
-                if approach_speed < 0.0 {
+                if approach_speed < -physics::systems::COLLISION_SEPARATION_EPSILON {
                     velocity.0 = velocity.0.reflect(message.hit.normal);
                 }
             }
