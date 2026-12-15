@@ -9,7 +9,7 @@ pub fn update_material_color(
 ) {
     for message in messages.read() {
         if let Ok(material_handle) = query.get_mut(message.entity) {
-            let material = materials.get_mut(material_handle.id()).unwrap();
+            let mut material = materials.get_mut(material_handle.id()).unwrap();
             if let Some(base_color) = message.base_color {
                 material.base_color = base_color;
             }

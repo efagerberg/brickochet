@@ -410,7 +410,7 @@ pub fn animate_light_fx(
             } => (((t * freq1).sin() * (t * freq2).sin()) * 0.5 + 0.5, *color),
         };
 
-        if let Some(mat) = materials.get_mut(material_handle) {
+        if let Some(mut mat) = materials.get_mut(material_handle) {
             mat.emissive = LinearRgba::rgb(
                 r * pulse * border_effect.0.intensity,
                 g * pulse * border_effect.0.intensity,

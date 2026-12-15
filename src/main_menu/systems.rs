@@ -76,7 +76,7 @@ pub fn menu_ui_setup(mut commands: Commands, asset_server: Res<AssetServer>) {
         ..default()
     };
     let button_text_font = TextFont {
-        font_size: 33.0,
+        font_size: FontSize::Px(33.0),
         ..default()
     };
 
@@ -106,7 +106,7 @@ pub fn menu_ui_setup(mut commands: Commands, asset_server: Res<AssetServer>) {
                 (
                     Text::new("Brickochet"),
                     TextFont {
-                        font_size: 67.0,
+                        font_size: FontSize::Px(67.0),
                         ..default()
                     },
                     TextColor(TEXT_COLOR),
