@@ -3,7 +3,8 @@
 linker = "rust-lld.exe"
 rustflags = [
   # (Nightly) Make the current crate share its generic instantiations
-  "-Zshare-generics=y",
+  # Unfortunately this cannot be on with dynamic linking on windows
+  "-Zshare-generics=off",
 ]
 
 [unstable]
