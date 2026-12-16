@@ -33,7 +33,7 @@ struct ApplyVelocityCase {
         delta_secs: 1.0,
         collision_hit: Some(physics::math::SweepHit {
             t: 0.5,
-            contact_point: Vec3::new(0.0, 1.0, 0.0),
+            sphere_center_at_impact: Vec3::new(0.0, 1.0, 0.0),
             normal: Vec3::new(0.0, -1.0, 0.0),
         }),
         expected_translation: Vec3::new(0.0, -physics::systems::COLLISION_SEPARATION_EPSILON, 0.0),
@@ -422,7 +422,7 @@ fn test_resolve_sphere_aabb_collision_updates_velocity(case: ResolveSphereAabbCo
             b: cuboid_entity,
             hit: physics::math::SweepHit {
                 normal: collision_data.normal,
-                contact_point: Vec3::default(),
+                sphere_center_at_impact: Vec3::default(),
                 t: 0.0,
             },
         };

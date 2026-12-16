@@ -1,17 +1,17 @@
 use bevy::prelude::*;
 
-#[derive(Component, Default)]
+#[derive(Component, Default, Copy, Clone)]
 pub struct Curve(pub Vec2);
 
 /// A collider for a three-dimensional shape with six rectangular faces and all right
 /// angles. Half extents is used as a convenience for collision detection as it avoids
 /// a division. Ex center ± half_extents, not center ± size/2
-#[derive(Component, Default, Clone, Reflect)]
+#[derive(Component, Default, Copy, Clone, Reflect)]
 pub struct CuboidCollider {
     pub half_extents: Vec3,
 }
 
-#[derive(Component, Default, Clone, Reflect)]
+#[derive(Component, Default, Copy, Clone, Reflect)]
 pub struct SphereCollider {
     pub radius: f32,
 }
@@ -19,13 +19,13 @@ pub struct SphereCollider {
 /// A collider for a bounded rectangular plane shape with one face. Half extents is used
 /// as a convenience for collision detection as it avoids a division.
 /// Ex center ± half_extents, not center ± size/2
-#[derive(Component, Clone, Reflect)]
+#[derive(Component, Copy, Clone, Reflect)]
 pub struct PlaneCollider {
     pub half_extents: Vec2,
     pub normal: Vec3,
 }
 
-#[derive(Component, Reflect)]
+#[derive(Component, Copy, Clone, Reflect)]
 pub struct Velocity(pub Vec3);
 
 /// A dynamic body: moved and reflected by the physics simulation itself

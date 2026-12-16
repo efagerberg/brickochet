@@ -22,18 +22,18 @@ fn assert_sweep_hit_approx_eq(actual: math::SweepHit, expected: math::SweepHit) 
             actual.normal.x,
             actual.normal.y,
             actual.normal.z,
-            actual.contact_point.x,
-            actual.contact_point.y,
-            actual.contact_point.z,
+            actual.sphere_center_at_impact.x,
+            actual.sphere_center_at_impact.y,
+            actual.sphere_center_at_impact.z,
         ],
         [
             expected.t,
             expected.normal.x,
             expected.normal.y,
             expected.normal.z,
-            expected.contact_point.x,
-            expected.contact_point.y,
-            expected.contact_point.z,
+            expected.sphere_center_at_impact.x,
+            expected.sphere_center_at_impact.y,
+            expected.sphere_center_at_impact.z,
         ],
     );
 }
@@ -50,7 +50,7 @@ fn assert_sweep_hit_approx_eq(actual: math::SweepHit, expected: math::SweepHit) 
         expected: Some(math::SweepHit {
             t: 0.35,
             normal: Vec3::new(-1.0, 0.0, 0.0),
-            contact_point: Vec3::new(-1.5, 0.0, 0.0),
+            sphere_center_at_impact: Vec3::new(-1.5, 0.0, 0.0),
         }),
     }; "straight-line hit on the x face, single dominant axis"
 )]
@@ -66,7 +66,7 @@ fn assert_sweep_hit_approx_eq(actual: math::SweepHit, expected: math::SweepHit) 
         expected: Some(math::SweepHit {
             t: 1.0 / 3.0,
             normal: Vec3::new(0.0, -1.0, 0.0),
-            contact_point: Vec3::new(-2.0 / 3.0, -1.0, 0.0),
+            sphere_center_at_impact: Vec3::new(-2.0 / 3.0, -1.0, 0.0),
         }),
     }; "diagonal hit where y-slab entry is later than x-slab entry, so y wins"
 )]
@@ -106,7 +106,7 @@ fn assert_sweep_hit_approx_eq(actual: math::SweepHit, expected: math::SweepHit) 
         expected: Some(math::SweepHit {
             t: 0.0,
             normal: Vec3::new(-1.0, 0.0, 0.0),
-            contact_point: Vec3::ZERO,
+            sphere_center_at_impact: Vec3::ZERO,
         }),
     }; "regression: already overlapping at frame start reports an immediate hit at t=0, not a wrong-axis hit"
 )]
@@ -134,7 +134,7 @@ fn assert_sweep_hit_approx_eq(actual: math::SweepHit, expected: math::SweepHit) 
         expected: Some(math::SweepHit {
             t: 1.0,
             normal: Vec3::new(-1.0, 0.0, 0.0),
-            contact_point: Vec3::new(-1.0, 0.0, 0.0),
+            sphere_center_at_impact: Vec3::new(-1.0, 0.0, 0.0),
         }),
     }; "boundary: entry happens at exactly t=1.0, inclusive, still counts as a hit"
 )]
@@ -174,7 +174,7 @@ fn assert_sweep_hit_approx_eq(actual: math::SweepHit, expected: math::SweepHit) 
         expected: Some(math::SweepHit {
             t: 0.85,
             normal: Vec3::new(-1.0, 0.0, 0.0),
-            contact_point: Vec3::new(-0.75, 0.0, 0.0),
+            sphere_center_at_impact: Vec3::new(-0.75, 0.0, 0.0),
         }),
     }; "Moving sphere and aabb collision"
 )]
@@ -208,7 +208,7 @@ fn assert_sweep_hit_approx_eq(actual: math::SweepHit, expected: math::SweepHit) 
             // sitting on the box's -x side and moving further away, so
             // the correct outward normal is -1.0, matching its position.
             normal: Vec3::new(-1.0, 0.0, 0.0),
-            contact_point: Vec3::new(-1.05, 0.0, 0.0),
+            sphere_center_at_impact: Vec3::new(-1.05, 0.0, 0.0),
         }),
     }; "regression: already overlapping with separating motion reports the position-derived normal, not a sign-flipped one"
 )]
@@ -228,7 +228,7 @@ fn assert_sweep_hit_approx_eq(actual: math::SweepHit, expected: math::SweepHit) 
         expected: Some(math::SweepHit {
             t: 0.0,
             normal: Vec3::new(-1.0, 0.0, 0.0),
-            contact_point: Vec3::new(-1.05, 0.0, 0.0),
+            sphere_center_at_impact: Vec3::new(-1.05, 0.0, 0.0),
         }),
     }; "already overlapping with motion still pressing into the same face - position and motion agree"
 )]
@@ -249,7 +249,7 @@ fn assert_sweep_hit_approx_eq(actual: math::SweepHit, expected: math::SweepHit) 
             // Falls back to -motion.x.signum() = -(-1.0) = 1.0, since
             // position gives no signal (start == aabb center on this axis).
             normal: Vec3::new(1.0, 0.0, 0.0),
-            contact_point: Vec3::ZERO,
+            sphere_center_at_impact: Vec3::ZERO,
         }),
     }; "regression: position gives no side signal at the box's exact center, falls back to motion-based normal"
 )]
@@ -297,7 +297,7 @@ struct SweepSpherePlaneCase {
         expected: Some(math::SweepHit {
             t: 0.45,
             normal: Vec3::new(0.0, 0.0, -1.0),
-            contact_point: Vec3::new(0.0, 0.0, -0.5),
+            sphere_center_at_impact: Vec3::new(0.0, 0.0, -0.5),
         }),
     }; "straight-on hit on the plane's face, approaching from the -z side"
 )]
@@ -314,7 +314,7 @@ struct SweepSpherePlaneCase {
         expected: Some(math::SweepHit {
             t: 0.45,
             normal: Vec3::new(0.0, 0.0, -1.0),
-            contact_point: Vec3::new(1.5, 0.5, -0.5),
+            sphere_center_at_impact: Vec3::new(1.5, 0.5, -0.5),
         }),
     }; "hit offset from center but comfortably within the paddle's bounds"
 )]
@@ -361,7 +361,7 @@ struct SweepSpherePlaneCase {
             // existing tie-break choice (defaults to the positive-normal
             // side) rather than testing a load-bearing behavior.
             normal: Vec3::new(0.0, 0.0, 1.0),
-            contact_point: Vec3::ZERO,
+            sphere_center_at_impact: Vec3::ZERO,
         }),
     }; "regression: already overlapping the plane at frame start reports an immediate hit at t=0"
 )]
@@ -378,7 +378,7 @@ struct SweepSpherePlaneCase {
         expected: Some(math::SweepHit {
             t: 1.0,
             normal: Vec3::new(0.0, 0.0, -1.0),
-            contact_point: Vec3::new(0.0, 0.0, -0.5),
+            sphere_center_at_impact: Vec3::new(0.0, 0.0, -0.5),
         }),
     }; "boundary: entry happens at exactly t=1.0, inclusive, still counts as a hit"
 )]
@@ -427,7 +427,7 @@ struct SweepSpherePlaneCase {
             // This is the case the aabb_velocity/dt/t_hit correction
             // term exists for: getting this right even though the
             // "other" collider is the one doing all the moving.
-            contact_point: Vec3::new(0.0, 0.0, -5.0),
+            sphere_center_at_impact: Vec3::new(0.0, 0.0, -5.0),
         }),
     }; "moving plane meets a stationary sphere - contact point still correct in world space"
 )]
@@ -444,7 +444,7 @@ struct SweepSpherePlaneCase {
         expected: Some(math::SweepHit {
             t: 0.45,
             normal: Vec3::new(0.0, 0.0, -1.0),
-            contact_point: Vec3::new(2.3, 0.0, -0.5),
+            sphere_center_at_impact: Vec3::new(2.3, 0.0, -0.5),
         }),
     }; "regression: sphere's center sits past the raw edge (2.3 > 2.0) but within the radius-expanded bound (2.3 < 2.5) - this is the tunneling bug's original fix"
 )]
@@ -474,7 +474,7 @@ struct SweepSpherePlaneCase {
         expected: Some(math::SweepHit {
             t: 0.45,
             normal: Vec3::new(-1.0, 0.0, 0.0),
-            contact_point: Vec3::new(-0.5, 0.0, 0.0),
+            sphere_center_at_impact: Vec3::new(-0.5, 0.0, 0.0),
         }),
     }; "plane facing +x instead of +z - tangent axes correctly resolve to y and z"
 )]

@@ -44,7 +44,7 @@ pub fn apply_velocity(
     for (entity, mut transform, velocity) in query {
         if let Some(message) = entity_to_message.remove(&entity) {
             let remaining_secs = (1.0 - message.hit.t) * delta_secs;
-            transform.translation = message.hit.contact_point
+            transform.translation = message.hit.sphere_center_at_impact
                 + message.hit.normal * COLLISION_SEPARATION_EPSILON
                 + velocity.0 * remaining_secs;
         } else {
@@ -121,11 +121,10 @@ pub fn detect_collisions(
                 b_transform.translation,
                 b_collider.half_extents,
                 b_velocity.map(|v| v.0).unwrap_or(Vec3::ZERO),
-            ) {
-                if earliest.as_ref().map(|(_, p)| hit.t < p.t).unwrap_or(true) {
+            )
+                && earliest.as_ref().map(|(_, p)| hit.t < p.t).unwrap_or(true) {
                     earliest = Some((b_entity, hit));
                 }
-            }
         }
         for (b_entity, b_transform, b_collider, b_velocity) in planes.iter() {
             if let Some(hit) = physics::math::sweep_sphere_plane(
@@ -137,11 +136,10 @@ pub fn detect_collisions(
                 b_velocity.map(|v| v.0).unwrap_or(Vec3::ZERO),
                 b_collider.normal,
                 b_collider.half_extents,
-            ) {
-                if earliest.as_ref().map(|(_, p)| hit.t < p.t).unwrap_or(true) {
+            )
+                && earliest.as_ref().map(|(_, p)| hit.t < p.t).unwrap_or(true) {
                     earliest = Some((b_entity, hit));
                 }
-            }
         }
 
         if let Some((b_entity, hit)) = earliest {

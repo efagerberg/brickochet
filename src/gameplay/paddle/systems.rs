@@ -45,7 +45,7 @@ pub fn paddle_mouse_control(
     let delta_secs = time.delta_secs();
 
     let sensitivity = 0.025;
-    let movement = delta * sensitivity; // desired displacement this frame, same as before
+    let movement = delta * sensitivity;
 
     // Clamp against the goal collider using the *current* position, exactly
     // as the direct-mutation version did, then back out whatever velocity
@@ -107,7 +107,6 @@ pub fn initialize_paddle_motion(
 ) {
     for message in messages.read() {
         if let Ok((paddle_transform, mut paddle_motion_record)) = paddle_query.get_mut(message.b) {
-            // Start motion record for curve computation
             paddle_motion_record.start_pos = Vec2::new(
                 paddle_transform.translation.x,
                 paddle_transform.translation.y,
@@ -135,7 +134,7 @@ pub fn finalize_paddle_motion(
         let current_pos = Vec2::new(transform.translation.x, transform.translation.y);
         let raw_delta = current_pos - record.start_pos;
         record.delta = Vec2::new(raw_delta.x / width, raw_delta.y / height);
-        record.pending = false; // Done computing, ready for curve
+        record.pending = false;
     }
 }
 
@@ -154,7 +153,6 @@ pub fn apply_curve_from_motion_record(
         return;
     }
 
-    // Compute curve based on motion delta over 30ms
     ball_curve.0.x = match motion_record.delta.x {
         d if d <= -modifiers.super_curve_position_delta_threshold => modifiers.super_curve_scale,
         d if d <= -modifiers.normal_curve_position_delta_threshold => modifiers.normal_curve_scale,

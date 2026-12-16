@@ -251,7 +251,7 @@ fn test_apply_paddle_impact_modifiers(case: ApplyPaddleImpactModifierCase) {
                     b: paddle_entity,
                     hit: physics::math::SweepHit {
                         normal: Vec3::default(),
-                        contact_point: Vec3::default(),
+                        sphere_center_at_impact: Vec3::default(),
                         t: 0.0,
                     },
                 });
@@ -267,7 +267,7 @@ fn test_apply_paddle_impact_modifiers(case: ApplyPaddleImpactModifierCase) {
                     b: non_paddle,
                     hit: physics::math::SweepHit {
                         normal: Vec3::default(),
-                        contact_point: Vec3::default(),
+                        sphere_center_at_impact: Vec3::default(),
                         t: 0.0,
                     },
                 });
@@ -345,7 +345,7 @@ fn test_initialize_paddle_motion(case: InitializePaddleMotionCase) {
             b: paddle_entity,
             hit: physics::math::SweepHit {
                 normal: Vec3::default(),
-                contact_point: Vec3::default(),
+                sphere_center_at_impact: Vec3::default(),
                 t: 0.0,
             },
         });

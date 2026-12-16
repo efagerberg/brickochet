@@ -38,7 +38,7 @@ fn run_tracking(app: &mut App, ball_z: f32) -> (Entity, Entity) {
     let ball_entity = app
         .world_mut()
         .spawn((
-            ball_modifiers.clone(),
+            ball_modifiers,
             Transform::from_translation(Vec3::Z * ball_z),
             physics::components::SphereCollider {
                 radius: ball_modifiers.base_radius,
@@ -148,7 +148,7 @@ fn setup_wall_collision_case(app: &mut App, case: &WallCollisionHandlerCase) -> 
     let ball_entity = app
         .world_mut()
         .spawn((
-            modifiers.clone(),
+            modifiers,
             Transform::from_translation(case.position),
             physics::components::SphereCollider {
                 radius: modifiers.base_radius,
@@ -177,7 +177,7 @@ fn setup_wall_collision_case(app: &mut App, case: &WallCollisionHandlerCase) -> 
             a: ball_entity,
             b: wall_entity,
             hit: physics::math::SweepHit {
-                contact_point: case.position,
+                sphere_center_at_impact: case.position,
                 normal: Vec3::Z,
                 t: 0.1,
             },

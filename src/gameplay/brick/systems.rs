@@ -104,7 +104,7 @@ fn spawn_brick(
         .spawn((
             Name::new(brick_asset.name),
             brick::components::Brick,
-            collider.clone(),
+            collider,
             physics::components::StaticBody,
             Transform::from_translation(Vec3::new(
                 position.x + collider.half_extents.x,

@@ -252,7 +252,7 @@ fn test_handle_collision(case: HandleCollisionCase) {
         b: collision_b_entity,
         hit: physics::math::SweepHit {
             normal: Vec3::ZERO,
-            contact_point: Vec3::ZERO,
+            sphere_center_at_impact: Vec3::ZERO,
             t: 0.0,
         },
     });

@@ -1,19 +1,36 @@
+//! # Further reading
+//!
+//! - [Minkowski addition](https://en.wikipedia.org/wiki/Minkowski_addition)
+//!   — the geometric operation behind expanding a collider by another shape.
+//! - [Slab method](https://en.wikipedia.org/wiki/Slab_method)
+//!   — finding a moving point's entry and exit times for each AABB axis,
+//!   then intersecting those time intervals.
+//!
+//! This implementation expands each AABB half-extent by the sphere's radius.
+//! That produces a larger AABB, not the exact Minkowski sum of a box and a
+//! sphere (which has rounded edges and corners). The approximation can
+//! therefore report false-positive hits near corners.
 use bevy::prelude::*;
 
-/// Result of a swept sphere-vs-AABB test.
+/// Result of a swept sphere collision test.
+///
+/// `t` is the fraction of the frame's relative motion at impact, clamped
+/// to `0.0` when the sphere is already overlapping at the frame's start.
+/// `sphere_center_at_impact` is the sphere's center in world space at that
+/// time.
 #[derive(Copy, Clone, Debug, PartialEq, Default)]
 pub struct SweepHit {
-    /// Fraction of this frame's motion (0.0..=1.0) at which contact occurs.
-    /// Clamped to 0.0 if the sphere was already overlapping the box at the
-    /// start of the frame (see `t_hit` below).
     pub t: f32,
     pub normal: Vec3,
-    /// World-space position of contact. Correct even when the box itself
-    /// is moving (see step 3 below) — no further adjustment needed by
-    /// callers.
-    pub contact_point: Vec3,
+    pub sphere_center_at_impact: Vec3,
 }
 
+/// Sweeps a sphere against a translating, axis-aligned box.
+///
+/// The box is expanded by the sphere's radius (Minkowski trick), then the sphere's
+/// center is swept through that expanded box using the slab method. Relative motion
+/// makes the box stationary during the test. The expanded-box approximation
+/// can report false positives near corners.
 pub fn sweep_sphere_aabb(
     sphere_position: Vec3,
     sphere_velocity: Vec3,
@@ -23,15 +40,14 @@ pub fn sweep_sphere_aabb(
     aabb_half_extents: Vec3,
     aabb_velocity: Vec3,
 ) -> Option<SweepHit> {
-    // Minkowski trick: inflate the box by the sphere's radius on all
-    // three axes, then reason about a point.
     let expanded_half = aabb_half_extents + sphere_radius;
     let min = aabb_position - expanded_half;
     let max = aabb_position + expanded_half;
 
-    // Relative motion: reframe so the box is stationary.
+    // Express the sphere's displacement relative to the moving box.
     let motion = (sphere_velocity - aabb_velocity) * dt;
 
+    // Intersect the entry/exit intervals from the three axis slabs.
     let mut t_enter = f32::NEG_INFINITY;
     let mut t_exit = f32::INFINITY;
     let mut enter_axis = 0usize;
@@ -57,14 +73,7 @@ pub fn sweep_sphere_aabb(
 
     let mut normal = Vec3::ZERO;
     if t_enter <= 0.0 {
-        // Already overlapping at frame start. motion's sign is unreliable
-        // here, particularly for grazing/shallow-angle contacts where the
-        // normal-axis velocity component is small: sign noise on a
-        // near-zero float can flip the reported normal frame to frame,
-        // which is what produces a sphere jittering against a wall it's
-        // sliding along instead of cleanly separating. Position relative
-        // to the box is stable regardless of how small the approach
-        // velocity is, so use that instead while overlapping.
+        // For an initial overlap, use relative position to choose the side.
         let diff = sphere_position[enter_axis] - aabb_position[enter_axis];
         let side = if diff == 0.0 {
             -motion[enter_axis].signum()
@@ -76,16 +85,22 @@ pub fn sweep_sphere_aabb(
         normal[enter_axis] = -motion[enter_axis].signum();
     }
 
-    let relative_contact_point = sphere_position + motion * t_hit;
-    let contact_point = relative_contact_point + aabb_velocity * dt * t_hit;
+    let relative_center = sphere_position + motion * t_hit;
+    let sphere_center_at_impact  = relative_center + aabb_velocity * dt * t_hit;
 
     Some(SweepHit {
         t: t_hit,
         normal,
-        contact_point,
+        sphere_center_at_impact,
     })
 }
 
+/// Sweeps a sphere against a translating, axis-aligned bounded plane.
+///
+/// The plane does not rotate during the sweep. Its normal axis determines
+/// the candidate crossing time. Its two tangent axes check whether that
+/// crossing falls within the radius-expanded rectangular bounds. This
+/// expansion can report false positives near the bounds' corners.
 pub fn sweep_sphere_plane(
     sphere_position: Vec3,
     sphere_velocity: Vec3,
@@ -96,8 +111,6 @@ pub fn sweep_sphere_plane(
     plane_normal: Vec3,
     plane_half_extents: Vec2,
 ) -> Option<SweepHit> {
-    // Assumes plane_normal is axis-aligned and the plane doesn't rotate
-    // during the sweep (a translating, non-rotating panel - a paddle).
     let normal_axis = if plane_normal.x.abs() >= plane_normal.y.abs()
         && plane_normal.x.abs() >= plane_normal.z.abs()
     {
@@ -115,12 +128,7 @@ pub fn sweep_sphere_plane(
 
     let motion = (sphere_velocity - plane_velocity) * dt;
 
-    // Unlike a box, a bounded plane has exactly one face - there's no
-    // opposite side to hit instead - so the normal axis isn't "one of
-    // three equal slabs," it's the thing that actually determines
-    // contact time. Solve it alone, with the same interval primitive
-    // the AABB uses, target interval [plane - radius, plane + radius]
-    // matching the AABB's own Minkowski inflation.
+    // Find when the sphere's center crosses the radius-expanded plane.
     let normal_interval = axis_slab_interval(
         sphere_position[normal_axis],
         motion[normal_axis],
@@ -128,12 +136,6 @@ pub fn sweep_sphere_plane(
         plane_position[normal_axis] + sphere_radius,
     )?;
 
-    // The two tangent axes *are* ordinary slabs, exactly like an AABB's
-    // - just two of them instead of three, since the plane contributes
-    // no extent of its own along its normal. They don't compete to set
-    // the contact time or the normal; they only gate whether the
-    // crossing found above lands inside the paddle's radius-expanded
-    // footprint.
     let tangent_a_interval = axis_slab_interval(
         sphere_position[tangent_a_axis],
         motion[tangent_a_axis],
@@ -147,13 +149,6 @@ pub fn sweep_sphere_plane(
         plane_position[tangent_b_axis] + (plane_half_extents.y + sphere_radius),
     )?;
 
-    // Same max-of-entries, min-of-exits rule as the AABB case, but only
-    // to pin down a single valid contact *time*. Which interval set
-    // t_enter doesn't matter for the normal here - clipping the
-    // paddle's tangential edge is still a hit against the paddle's one
-    // face, not a hit against some other face the way a box's side
-    // would be, so the normal below always comes from plane_normal,
-    // never from whichever axis happened to enter last.
     let t_enter = normal_interval
         .0
         .max(tangent_a_interval.0)
@@ -179,12 +174,7 @@ pub fn sweep_sphere_plane(
     let relative_contact_point = sphere_position + motion * t_hit;
     let contact_point = relative_contact_point + plane_velocity * dt * t_hit;
 
-    // Which side of the plane the sphere started on - needed only to
-    // pick the normal's direction, since the crossing solve above is
-    // symmetric and doesn't care which way the sphere approached from.
-    // Position-based, same reasoning as the AABB's overlapping case
-    // above: stays stable for shallow/grazing contacts where motion's
-    // sign along the normal axis is too small to be a reliable signal.
+    // // Choose the plane's outward-facing side from the sphere's start position.
     let side = (sphere_position - plane_position)
         .dot(plane_normal)
         .signum();
@@ -193,21 +183,20 @@ pub fn sweep_sphere_plane(
     Some(SweepHit {
         t: t_hit,
         normal: plane_normal * side,
-        contact_point,
+        sphere_center_at_impact: contact_point,
     })
 }
 
-/// Solves for the time interval `[t1, t2]` during which a point moving
-/// via `start + d*t` lies within `[lo, hi]` on a single axis. This is
-/// the shared primitive both sweep functions are built from: an AABB
-/// intersects three of these (one per axis), a bounded plane intersects
-/// one on its normal axis plus two on its tangent axes.
+/// Returns the time interval when `start + d * t` lies within `[lo, hi]`.
+///
+/// For zero motion, the interval is unbounded if `start` is inside the slab,
+/// and there is no hit if it is outside.
 fn axis_slab_interval(start: f32, d: f32, lo: f32, hi: f32) -> Option<(f32, f32)> {
     if d.abs() < f32::EPSILON {
         return if start < lo || start > hi {
-            None // no motion, and never inside this slab at all
+            None
         } else {
-            Some((f32::NEG_INFINITY, f32::INFINITY)) // inside all frame; identity for intersection
+            Some((f32::NEG_INFINITY, f32::INFINITY))
         };
     }
     let inv_d = 1.0 / d;

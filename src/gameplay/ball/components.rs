@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-#[derive(Component, Clone)]
+#[derive(Component, Copy, Clone)]
 pub struct BallModifiers {
     pub base_radius: f32,
     pub base_velocity: Vec3,

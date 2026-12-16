@@ -271,7 +271,7 @@ fn spawn_paddle(
             gameplay::paddle::components::Paddle,
             Name::new("Player Paddle"),
             (
-                collider.clone(),
+                collider,
                 physics::components::Velocity(Vec3::ZERO),
                 physics::components::KinematicBody,
             ),
@@ -324,7 +324,7 @@ fn spawn_ball(
         ..default()
     });
     commands.spawn((
-        ball_modifiers.clone(),
+        ball_modifiers,
         Name::new("Ball"),
         physics::components::Curve::default(),
         physics::components::Velocity(ball_modifiers.base_velocity),
