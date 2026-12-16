@@ -7,18 +7,20 @@ pub const HOVERED_BUTTON: Color = Color::srgb(0.25, 0.25, 0.25);
 pub const HOVERED_PRESSED_BUTTON: Color = Color::srgb(0.25, 0.65, 0.25);
 pub const PRESSED_BUTTON: Color = Color::srgb(0.35, 0.75, 0.35);
 
-pub fn button_system(
-    mut interaction_query: Query<
-        (
-            &hover::Hovered,
-            Has<ui::Pressed>,
-            &mut BackgroundColor,
-            Option<&components::SelectedOption>,
-        ),
-        With<ui_widgets::Button>,
-    >,
-) {
-    for (hovered, pressed, mut background_color, selected) in &mut interaction_query {
+type MenuButtonQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static hover::Hovered,
+        Has<ui::Pressed>,
+        &'static mut BackgroundColor,
+        Option<&'static components::SelectedOption>,
+    ),
+    With<ui_widgets::Button>,
+>;
+
+pub fn button_system(mut menu_button_query: MenuButtonQuery) {
+    for (hovered, pressed, mut background_color, selected) in &mut menu_button_query {
         *background_color = match (hovered.get(), pressed, selected.is_some()) {
             (_, true, _) => PRESSED_BUTTON.into(),
             (true, false, true) => HOVERED_PRESSED_BUTTON.into(),
