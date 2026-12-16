@@ -176,8 +176,8 @@ fn setup_wall_collision_case(app: &mut App, case: &WallCollisionHandlerCase) -> 
         .write(physics::messages::CollisionMessage {
             a: ball_entity,
             b: wall_entity,
-            hit: physics::math::SweepHit {
-                sphere_center_at_impact: case.position,
+            collision: physics::collision_detection::SweepCollision {
+                center_at_impact: case.position,
                 normal: Vec3::Z,
                 t: 0.1,
             },

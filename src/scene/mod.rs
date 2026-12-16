@@ -290,7 +290,7 @@ fn spawn_paddle(
                 color_type: health::components::HealthColorType::Emissive,
             },
             gameplay::player::components::Player {},
-            health::components::Health { max: 3, current: 3 },
+            health::components::Health { max: 255, current: 255 },
             DespawnOnExit(states::GameState::Gameplay),
             children![(
                 Mesh3d(meshes.add(Plane3d::new(

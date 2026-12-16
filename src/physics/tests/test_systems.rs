@@ -7,7 +7,7 @@ use crate::{physics, test_utils};
 struct ApplyVelocityCase {
     velocity: Vec3,
     delta_secs: f32,
-    collision_hit: Option<physics::math::SweepHit>,
+    collision: Option<physics::collision_detection::SweepCollision>,
     expected_translation: Vec3,
 }
 
@@ -31,9 +31,9 @@ struct ApplyVelocityCase {
     ApplyVelocityCase {
         velocity: Vec3::new(0.0, -2.0, 0.0),
         delta_secs: 1.0,
-        collision_hit: Some(physics::math::SweepHit {
+        collision: Some(physics::collision_detection::SweepCollision {
             t: 0.5,
-            sphere_center_at_impact: Vec3::new(0.0, 1.0, 0.0),
+            center_at_impact: Vec3::new(0.0, 1.0, 0.0),
             normal: Vec3::new(0.0, -1.0, 0.0),
         }),
         expected_translation: Vec3::new(0.0, -physics::systems::COLLISION_SEPARATION_EPSILON, 0.0),
@@ -56,14 +56,14 @@ fn test_apply_velocity_moves_transform(case: ApplyVelocityCase) {
     app.add_message::<physics::messages::CollisionMessage>();
     app.add_systems(Update, physics::systems::apply_velocity);
 
-    if let Some(hit) = case.collision_hit {
+    if let Some(collision) = case.collision {
         let b_entity = app.world_mut().spawn_empty().id();
         app.world_mut()
             .resource_mut::<Messages<physics::messages::CollisionMessage>>()
             .write(physics::messages::CollisionMessage {
                 a: entity,
                 b: b_entity,
-                hit: hit,
+                collision,
             });
     }
 
@@ -341,14 +341,14 @@ fn test_detect_collisions(case: DetectCollisionCase) {
 #[derive(Default)]
 struct ResolveSphereAabbCollisionCase {
     initial_velocity: Option<Vec3>,
-    collision_hit: Option<physics::math::SweepHit>,
+    collision: Option<physics::collision_detection::SweepCollision>,
     expected_velocity: Option<Vec3>,
 }
 
 #[test_case(
     ResolveSphereAabbCollisionCase {
         initial_velocity: Some(Vec3::new(1.0, 2.0, 3.0)),
-        collision_hit: None,
+        collision: None,
         expected_velocity: Some(Vec3::new(1.0, 2.0, 3.0))
     };
     "Noops when no collision_data"
@@ -356,7 +356,7 @@ struct ResolveSphereAabbCollisionCase {
 #[test_case(
     ResolveSphereAabbCollisionCase {
         initial_velocity: Some(Vec3::new(0.0, 0.0, -1.0)),
-        collision_hit: Some(physics::math::SweepHit {
+        collision: Some(physics::collision_detection::SweepCollision {
             normal: Vec3::new(0.0, 0.0, 1.0),
             ..default()
         }),
@@ -366,7 +366,7 @@ struct ResolveSphereAabbCollisionCase {
 #[test_case(
     ResolveSphereAabbCollisionCase {
         initial_velocity: Some(Vec3::new(0.0, 0.0, 1.0)),
-        collision_hit: Some(physics::math::SweepHit {
+        collision: Some(physics::collision_detection::SweepCollision {
             normal: Vec3::new(0.0, 0.0, -1.0),
             ..default()
         }),
@@ -376,7 +376,7 @@ struct ResolveSphereAabbCollisionCase {
 #[test_case(
     ResolveSphereAabbCollisionCase {
         initial_velocity: Some(Vec3::new(0.0, 0.0, 1.0)),
-        collision_hit: Some(physics::math::SweepHit {
+        collision: Some(physics::collision_detection::SweepCollision {
             normal: Vec3::new(0.0, 0.0, 1.0),
             ..default()
         }),
@@ -386,7 +386,7 @@ struct ResolveSphereAabbCollisionCase {
 #[test_case(
     ResolveSphereAabbCollisionCase {
         initial_velocity: None,
-        collision_hit: Some(physics::math::SweepHit {
+        collision: Some(physics::collision_detection::SweepCollision {
             normal: Vec3::new(0.0, 0.0, 1.0),
             ..default()
         }),
@@ -416,13 +416,13 @@ fn test_resolve_sphere_aabb_collision_updates_velocity(case: ResolveSphereAabbCo
             half_extents: Vec3::new(1.0, 1.0, 1.0),
         },))
         .id();
-    if let Some(collision_data) = case.collision_hit {
+    if let Some(collision_data) = case.collision {
         let collision_message = physics::messages::CollisionMessage {
             a: sphere_entity,
             b: cuboid_entity,
-            hit: physics::math::SweepHit {
+            collision: physics::collision_detection::SweepCollision {
                 normal: collision_data.normal,
-                sphere_center_at_impact: Vec3::default(),
+                center_at_impact: Vec3::default(),
                 t: 0.0,
             },
         };

@@ -23,7 +23,7 @@ pub fn apply_velocity(
     mut messages: MessageReader<physics::messages::CollisionMessage>,
 ) {
     // Invariant: `detect_collisions` writes at most one message per sphere
-    // entity (it already picks the earliest hit). If that ever changes,
+    // entity (it already picks the earliest collision). If that ever changes,
     // this map will silently keep only the last message written for a
     // given entity, worth revisiting this data structure if you add
     // multi-contact resolution per frame.
@@ -33,7 +33,7 @@ pub fn apply_velocity(
         entity_to_message
             .entry(message.a)
             .and_modify(|existing| {
-                if message.hit.t < existing.hit.t {
+                if message.collision.t < existing.collision.t {
                     *existing = message
                 }
             })
@@ -43,9 +43,9 @@ pub fn apply_velocity(
     let delta_secs = time.delta_secs();
     for (entity, mut transform, velocity) in query {
         if let Some(message) = entity_to_message.remove(&entity) {
-            let remaining_secs = (1.0 - message.hit.t) * delta_secs;
-            transform.translation = message.hit.sphere_center_at_impact
-                + message.hit.normal * COLLISION_SEPARATION_EPSILON
+            let remaining_secs = (1.0 - message.collision.t) * delta_secs;
+            transform.translation = message.collision.center_at_impact
+                + message.collision.normal * COLLISION_SEPARATION_EPSILON
                 + velocity.0 * remaining_secs;
         } else {
             transform.translation += velocity.0 * delta_secs;
@@ -110,43 +110,60 @@ pub fn detect_collisions(
     mut messages: MessageWriter<physics::messages::CollisionMessage>,
 ) {
     for (a_entity, a_transform, a_collider, a_velocity) in spheres.iter() {
-        let mut earliest: Option<(Entity, physics::math::SweepHit)> = None;
+        let mut earliest: Option<(Entity, physics::collision_detection::SweepCollision)> = None;
+        let sphere_body_data = physics::collision_detection::SphereBodyData {
+            position: a_transform.translation,
+            radius: a_collider.radius,
+            velocity: a_velocity.0,
+        };
 
         for (b_entity, b_transform, b_collider, b_velocity) in cuboids.iter() {
-            if let Some(hit) = physics::math::sweep_sphere_aabb(
-                a_transform.translation,
-                a_velocity.0,
+            let aabb_body_data = physics::collision_detection::AABBBodyData {
+                position: b_transform.translation,
+                velocity: b_velocity.map(|v| v.0).unwrap_or(Vec3::ZERO),
+                half_extents: b_collider.half_extents,
+            };
+            match physics::collision_detection::sweep_sphere_aabb(
+                sphere_body_data,
+                aabb_body_data,
                 time.delta_secs(),
-                a_collider.radius,
-                b_transform.translation,
-                b_collider.half_extents,
-                b_velocity.map(|v| v.0).unwrap_or(Vec3::ZERO),
-            )
-                && earliest.as_ref().map(|(_, p)| hit.t < p.t).unwrap_or(true) {
-                    earliest = Some((b_entity, hit));
+            ) {
+                Some(collision)
+                    if earliest
+                        .as_ref()
+                        .map(|(_, p)| collision.t < p.t)
+                        .unwrap_or(true) =>
+                {
+                    earliest = Some((b_entity, collision));
                 }
+                _ => (),
+            }
         }
         for (b_entity, b_transform, b_collider, b_velocity) in planes.iter() {
-            if let Some(hit) = physics::math::sweep_sphere_plane(
-                a_transform.translation,
-                a_velocity.0,
+            let plane_body_data = physics::collision_detection::PlaneBodyData {
+                position: b_transform.translation,
+                velocity: b_velocity.map(|v| v.0).unwrap_or(Vec3::ZERO),
+                half_extents: b_collider.half_extents,
+                normal: b_collider.normal,
+            };
+            if let Some(collision) = physics::collision_detection::sweep_sphere_plane(
+                sphere_body_data,
+                plane_body_data,
                 time.delta_secs(),
-                a_collider.radius,
-                b_transform.translation,
-                b_velocity.map(|v| v.0).unwrap_or(Vec3::ZERO),
-                b_collider.normal,
-                b_collider.half_extents,
-            )
-                && earliest.as_ref().map(|(_, p)| hit.t < p.t).unwrap_or(true) {
-                    earliest = Some((b_entity, hit));
-                }
+            ) && earliest
+                .as_ref()
+                .map(|(_, p)| collision.t < p.t)
+                .unwrap_or(true)
+            {
+                earliest = Some((b_entity, collision));
+            }
         }
 
-        if let Some((b_entity, hit)) = earliest {
+        if let Some((b_entity, collision)) = earliest {
             messages.write(physics::messages::CollisionMessage {
                 a: a_entity,
                 b: b_entity,
-                hit,
+                collision,
             });
         }
     }
@@ -191,9 +208,9 @@ pub fn resolve_collisions(
                 // flip-flopping across the exact-zero boundary. Matches
                 // the same COLLISION_SEPARATION_EPSILON scale used for
                 // positional push-out.
-                let approach_speed = velocity.0.dot(message.hit.normal);
+                let approach_speed = velocity.0.dot(message.collision.normal);
                 if approach_speed < -physics::systems::COLLISION_SEPARATION_EPSILON {
-                    velocity.0 = velocity.0.reflect(message.hit.normal);
+                    velocity.0 = velocity.0.reflect(message.collision.normal);
                 }
             }
         }

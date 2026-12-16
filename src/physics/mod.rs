@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
+pub mod collision_detection;
 pub mod components;
-pub mod math;
 pub mod messages;
 pub mod systems;
 

@@ -250,9 +250,9 @@ fn test_handle_collision(case: HandleCollisionCase) {
     writer.write(physics::messages::CollisionMessage {
         a: collision_a_entity,
         b: collision_b_entity,
-        hit: physics::math::SweepHit {
+        collision: physics::collision_detection::SweepCollision {
             normal: Vec3::ZERO,
-            sphere_center_at_impact: Vec3::ZERO,
+            center_at_impact: Vec3::ZERO,
             t: 0.0,
         },
     });

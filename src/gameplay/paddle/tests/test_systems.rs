@@ -249,9 +249,9 @@ fn test_apply_paddle_impact_modifiers(case: ApplyPaddleImpactModifierCase) {
                 .write(physics::messages::CollisionMessage {
                     a: sphere_entity,
                     b: paddle_entity,
-                    hit: physics::math::SweepHit {
+                    collision: physics::collision_detection::SweepCollision {
                         normal: Vec3::default(),
-                        sphere_center_at_impact: Vec3::default(),
+                        center_at_impact: Vec3::default(),
                         t: 0.0,
                     },
                 });
@@ -265,9 +265,9 @@ fn test_apply_paddle_impact_modifiers(case: ApplyPaddleImpactModifierCase) {
                 .write(physics::messages::CollisionMessage {
                     a: non_sphere,
                     b: non_paddle,
-                    hit: physics::math::SweepHit {
+                    collision: physics::collision_detection::SweepCollision {
                         normal: Vec3::default(),
-                        sphere_center_at_impact: Vec3::default(),
+                        center_at_impact: Vec3::default(),
                         t: 0.0,
                     },
                 });
@@ -343,9 +343,9 @@ fn test_initialize_paddle_motion(case: InitializePaddleMotionCase) {
         .write(physics::messages::CollisionMessage {
             a: sphere_entity,
             b: paddle_entity,
-            hit: physics::math::SweepHit {
+            collision: physics::collision_detection::SweepCollision {
                 normal: Vec3::default(),
-                sphere_center_at_impact: Vec3::default(),
+                center_at_impact: Vec3::default(),
                 t: 0.0,
             },
         });
