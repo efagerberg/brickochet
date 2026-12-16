@@ -10,8 +10,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
 
 jobs:
   test:
@@ -22,33 +26,25 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@v4
 
-      - name: Install sccache
-        uses: mozilla-actions/sccache-action@v0.0.9
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
 
       - name: Cache
-        uses: actions/cache@v4
+        uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-test-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: Install nightly toolchain
-        uses: dtolnay/rust-toolchain@nightly
-        with:
-          components: llvm-tools-preview
+          shared-key: test
 
       - name: Install llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
 
-      - name: Install Dependencies
-        run: sudo apt-get update; sudo apt-get install --no-install-recommends libasound2-dev libudev-dev libwayland-dev
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends \
+            libasound2-dev libwayland-dev libxkbcommon-dev
 
-      - name: Run cargo test
-        env:
-          RUSTC_WRAPPER: sccache
-        run: cargo llvm-cov --all-features --workspace --locked --codecov --output-path codecov.json
+      - name: Run cargo test with coverage
+        run: cargo llvm-cov --workspace --locked --codecov --output-path codecov.json
 
       - name: Upload coverage to Codecov
         if: ${{ !cancelled() }}
@@ -67,29 +63,21 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@v4
 
-      - name: Install sccache
-        uses: mozilla-actions/sccache-action@v0.0.9
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
 
       - name: Cache
-        uses: actions/cache@v4
+        uses: Swatinem/rust-cache@v2
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-clippy-${{ hashFiles('**/Cargo.lock') }}
+          shared-key: clippy
 
-      - name: Install nightly toolchain
-        uses: dtolnay/rust-toolchain@nightly
-        with:
-          components: clippy
-
-      - name: Install Dependencies
-        run: sudo apt-get update; sudo apt-get install --no-install-recommends libasound2-dev libudev-dev libwayland-dev
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends \
+            libasound2-dev libwayland-dev libxkbcommon-dev
 
       - name: Run clippy
-        env:
-          RUSTC_WRAPPER: sccache
         run: cargo clippy --all-features --workspace --locked -- -D warnings
 
   format:
@@ -100,10 +88,8 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@v4
 
-      - name: Install nightly toolchain
-        uses: dtolnay/rust-toolchain@nightly
-        with:
-          components: rustfmt
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
 
       - name: Run cargo fmt
         run: cargo fmt --all -- --check

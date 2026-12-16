@@ -40,7 +40,7 @@ pub fn assert_floats_eq(
         expected.len()
     );
 
-    for ((x, y)) in actual.into_iter().zip(expected) {
+    for (x, y) in actual.into_iter().zip(expected) {
         assert_float_eq::assert_float_relative_eq!(x, y);
     }
 }

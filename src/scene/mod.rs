@@ -347,7 +347,7 @@ fn setup_lighting(commands: &mut Commands) {
     commands.spawn((
         DirectionalLight {
             illuminance: 1000.0,
-            shadows_enabled: false,
+            shadow_maps_enabled: false,
             ..default()
         },
         Transform::from_rotation(Quat::from_rotation_x(-0.7)),

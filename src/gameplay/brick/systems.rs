@@ -23,7 +23,7 @@ pub fn spawn_brick_wall(
 ) {
     let (_, enemy_goal_transform, enemy_goal_bounds) = goal_query
         .iter()
-        .find(|(goal, _, __)| **goal == playfield::components::Goal::Enemy)
+        .find(|(goal, _transform, _cuboid)| **goal == playfield::components::Goal::Enemy)
         .expect("Missing enemy goal, cannot spawn brick wall");
 
     // Dimensions of the wall
@@ -410,7 +410,7 @@ pub fn animate_light_fx(
             } => (((t * freq1).sin() * (t * freq2).sin()) * 0.5 + 0.5, *color),
         };
 
-        if let Some(mat) = materials.get_mut(material_handle) {
+        if let Some(mut mat) = materials.get_mut(material_handle) {
             mat.emissive = LinearRgba::rgb(
                 r * pulse * border_effect.0.intensity,
                 g * pulse * border_effect.0.intensity,
