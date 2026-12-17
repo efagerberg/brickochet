@@ -94,44 +94,6 @@ pub fn sweep_sphere_aabb(
         }
     }
 
-    if radius > 0.0 {
-        let mut consider_round = |t: f32| {
-            if t < best_t {
-                best_t = t;
-                let center = start + relative_velocity * t;
-                best_normal = (center - center.clamp(-aabb_half, aabb_half)).normalize_or_zero();
-            }
-        };
-
-        // Rounded edges: ignore the edge's own axis, test a circle, then
-        // check the hit is within the edge's length.
-        for axis in 0..3 {
-            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
-            for (su, sv) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
-                let mut origin = start;
-                let mut direction = relative_velocity;
-                origin[axis] = 0.0;
-                direction[axis] = 0.0;
-                origin[u] -= su * aabb_half[u];
-                origin[v] -= sv * aabb_half[v];
-                if let Some(t) = ray_round(origin, direction, radius) {
-                    if (start[axis] + relative_velocity[axis] * t).abs() <= aabb_half[axis] {
-                        consider_round(t);
-                    }
-                }
-            }
-        }
-
-        // Rounded corners.
-        for i in 0..8 {
-            let sign = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
-            let corner = aabb_half * Vec3::new(sign(1), sign(2), sign(4));
-            if let Some(t) = ray_round(start - corner, relative_velocity, radius) {
-                consider_round(t);
-            }
-        }
-    }
-
     (best_t <= 1.0).then(|| SweepCollision {
         t: best_t,
         normal: best_normal,
@@ -212,16 +174,4 @@ fn ray_box(start: Vec3, motion: Vec3, half: Vec3) -> Option<(f32, usize)> {
         exit = exit.min(t2);
     }
     (enter <= exit && enter >= 0.0).then_some((enter, enter_axis))
-}
-
-/// Entry time of `origin + direction * t` into a circle or sphere at the origin.
-fn ray_round(origin: Vec3, direction: Vec3, radius: f32) -> Option<f32> {
-    let a = direction.length_squared();
-    let b = origin.dot(direction);
-    let discriminant = b * b - a * (origin.length_squared() - radius * radius);
-    if a == 0.0 || discriminant < 0.0 {
-        return None;
-    }
-    let t = (-b - discriminant.sqrt()) / a;
-    (t >= 0.0).then_some(t)
 }

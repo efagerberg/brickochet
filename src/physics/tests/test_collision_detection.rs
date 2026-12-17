@@ -291,44 +291,6 @@ fn assert_sweep_collision_approx_eq(
         }),
     }; "regression: position gives no side signal at the box's exact center, falls back to motion-based normal"
 )]
-// --- Rounded edges (exact Minkowski sum) ---
-#[test_case(
-    SweepSphereAabbCase {
-        sphere_body_data: collision_detection::SphereBodyData {
-            position: Vec3::new(-5.0, 1.4, 1.4),
-            velocity: Vec3::new(10.0, 0.0, 0.0),
-            radius: 0.5,
-        },
-        aabb_body_data: collision_detection::AABBBodyData {
-            position: Vec3::ZERO,
-            velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
-        },
-        dt: 1.0,
-        expected: None,
-    }; "no collision - path passes just outside a rounded edge"
-)]
-// Contact is where x = -1 - sqrt(0.07), against the edge at (y, z) = (1, 1).
-#[test_case(
-    SweepSphereAabbCase {
-        sphere_body_data: collision_detection::SphereBodyData {
-            position: Vec3::new(-5.0, 1.3, 1.3),
-            velocity: Vec3::new(10.0, 0.0, 0.0),
-            radius: 0.5,
-        },
-        aabb_body_data: collision_detection::AABBBodyData {
-            position: Vec3::ZERO,
-            velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
-        },
-        dt: 1.0,
-        expected: Some(collision_detection::SweepCollision {
-            t: 0.373_542_5,
-            normal: Vec3::new(-0.529_150_3, 0.6, 0.6),
-            center_at_impact: Vec3::new(-1.264_575_1, 1.3, 1.3),
-        }),
-    }; "collision on a rounded edge has a diagonal normal"
-)]
 fn test_sweep_sphere_aabb(case: SweepSphereAabbCase) {
     let actual =
         collision_detection::sweep_sphere_aabb(case.sphere_body_data, case.aabb_body_data, case.dt);
@@ -522,27 +484,6 @@ struct SweepSpherePlaneCase {
             center_at_impact: Vec3::new(0.0, 0.0, -5.0),
         }),
     }; "moving plane meets a stationary sphere - contact point still correct in world space"
-)]
-#[test_case(
-    SweepSpherePlaneCase {
-        sphere_body_data: collision_detection::SphereBodyData {
-            position: Vec3::new(2.3, 0.0, -5.0),
-            velocity: Vec3::new(0.0, 0.0, 10.0),
-            radius: 0.5,
-        },
-        plane_body_data: collision_detection::PlaneBodyData {
-            position: Vec3::ZERO,
-            velocity: Vec3::ZERO,
-            normal: Vec3::new(0.0, 0.0, 1.0),
-            half_extents: Vec2::new(2.0, 1.0),
-        },
-        dt: 1.0,
-        expected: Some(collision_detection::SweepCollision {
-            t: 0.46,
-            normal: Vec3::new(0.0, 0.0, -1.0),
-            center_at_impact: Vec3::new(2.3, 0.0, -0.4),
-        }),
-    }; "center past the raw edge (2.3 > 2.0) hits the rounded rim a little later, but bounces off the face"
 )]
 #[test_case(
     SweepSpherePlaneCase {

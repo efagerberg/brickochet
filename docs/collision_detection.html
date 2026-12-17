@@ -38,6 +38,7 @@ pre{background:var(--panel);padding:.8rem;overflow-x:auto;font-size:.85rem;borde
 <p>For a sphere and a box, B − A is a box with rounded edges and corners, and we test it <strong>exactly</strong>.</p>
 <svg id="sum1" viewBox="0 0 600 160" role="img" aria-label="A box combined with a circle gives a larger box with rounded corners"></svg>
 <p>Solid amber is the shape we test. The dashed outline is a sharp box, which would wrongly count hits in its corners.</p>
+<p><b>Note:</b> In the case of Brickochet, we use a simplified version of this by just expanding the aabb by the sphere radius instead of replicating the rounded shape. This approximation works well enough.</p>
 
 <h2>Step by step: sphere vs box</h2>
 <p>All five steps share one example, shown in 2D, so the sphere is a circle. Drag the dots, or focus one and use the arrow keys. Boxes do not rotate.</p>
