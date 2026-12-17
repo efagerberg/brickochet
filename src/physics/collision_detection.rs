@@ -1,17 +1,6 @@
-//| A module for determing when objects collide using continuous collision detection.
+//! A module for determining when objects collide using continuous collision detection.
 //!
-//! Supplemental resources:
-//! - [Minkowski addition](https://en.wikipedia.org/wiki/Minkowski_addition)
-//!   — the geometric operation behind expanding a collider by another shape.
-//! - [Slab method](https://en.wikipedia.org/wiki/Slab_method)
-//!   — finding a moving point's entry and exit times for each AABB axis,
-//!   then intersecting those time intervals.
-//!
-//! Note: This implementation expands each AABB half-extent by the sphere's radius.
-//! That produces a larger AABB, not the exact Minkowski sum of a box and a
-//! sphere (which has rounded edges and corners). The approximation can
-//! therefore report false-positive collision near corners. This approximation seems
-//! good enough though.
+//! For an interactive demo, open docs/collision_detection.html in a browser.
 use bevy::prelude::*;
 
 #[derive(Copy, Clone, Debug, PartialEq, Default)]
@@ -51,163 +40,144 @@ pub struct SweepCollision {
 
 /// Sweeps a sphere against a translating, axis-aligned box.
 ///
-/// The box is expanded by the sphere's radius (Minkowski trick), then the sphere's
-/// center is swept through that expanded box using the slab method. Relative motion
-/// makes the box stationary during the test. The expanded-box approximation
-/// can report false positives near corners.
+/// Returns `None` if there is no relative motion, even when overlapping.
 pub fn sweep_sphere_aabb(
     sphere_body_data: SphereBodyData,
     aabb_body_data: AABBBodyData,
     dt: f32,
 ) -> Option<SweepCollision> {
-    let expanded_half = aabb_body_data.half_extents + sphere_body_data.radius;
-    let min = aabb_body_data.position - expanded_half;
-    let max = aabb_body_data.position + expanded_half;
+    let aabb_half = aabb_body_data.half_extents;
+    let radius = sphere_body_data.radius;
+    let start = sphere_body_data.position - aabb_body_data.position;
 
-    // Express the sphere's displacement relative to the moving box.
-    let motion = (sphere_body_data.velocity - aabb_body_data.velocity) * dt;
-
-    // Intersect the entry/exit intervals from the three axis slabs.
-    let mut t_enter = f32::NEG_INFINITY;
-    let mut t_exit = f32::INFINITY;
-    let mut enter_axis = 0usize;
-
-    for axis in 0..3 {
-        let (t1, t2) = axis_slab_interval(
-            sphere_body_data.position[axis],
-            motion[axis],
-            min[axis],
-            max[axis],
-        )?;
-        if t1 > t_enter {
-            t_enter = t1;
-            enter_axis = axis;
-        }
-        t_exit = t_exit.min(t2);
-        if t_enter > t_exit {
-            return None;
-        }
-    }
-
-    if t_enter.is_infinite() || t_enter > 1.0 || t_exit < 0.0 {
+    // Work relative to the box, which then sits still at the origin.
+    let relative_velocity = (sphere_body_data.velocity - aabb_body_data.velocity) * dt;
+    if relative_velocity.abs().max_element() < f32::EPSILON {
         return None;
     }
 
-    let t_collision = t_enter.max(0.0);
-
-    let mut normal = Vec3::ZERO;
-    if t_enter <= 0.0 {
-        // For an initial overlap, use relative position to choose the side.
-        let diff = sphere_body_data.position[enter_axis] - aabb_body_data.position[enter_axis];
-        let side = if diff == 0.0 {
-            -motion[enter_axis].signum()
-        } else {
-            diff.signum()
-        };
-        normal[enter_axis] = side;
-    } else {
-        normal[enter_axis] = -motion[enter_axis].signum();
+    // Already overlapping at the start of the frame?
+    let offset = start - start.clamp(-aabb_half, aabb_half);
+    let already_overlapping = offset.length_squared() <= radius * radius;
+    if already_overlapping {
+        let mut normal: Vec3 = offset.normalize_or_zero();
+        // The center is inside the box: use the nearest face.
+        if normal == Vec3::ZERO {
+            let depth = aabb_half - start.abs();
+            let axis = (0..3).min_by(|&a, &b| depth[a].total_cmp(&depth[b]))?;
+            normal[axis] = if start[axis] == 0.0 {
+                -relative_velocity[axis].signum()
+            } else {
+                start[axis].signum()
+            };
+        }
+        return Some(SweepCollision {
+            t: 0.0,
+            normal,
+            center_at_impact: sphere_body_data.position,
+        });
     }
 
-    let relative_center = sphere_body_data.position + motion * t_collision;
-    let center_at_impact = relative_center + aabb_body_data.velocity * dt * t_collision;
+    let mut best_t = f32::INFINITY;
+    let mut best_normal = Vec3::ZERO;
 
-    Some(SweepCollision {
-        t: t_collision,
-        normal,
-        center_at_impact,
+    // Flat faces: the box grown along one axis at a time.
+    for grown in 0..3 {
+        let mut grown_half = aabb_half;
+        grown_half[grown] += radius;
+        if let Some((t, axis)) = ray_box(start, relative_velocity, grown_half) {
+            if t < best_t {
+                best_t = t;
+                best_normal = Vec3::ZERO;
+                best_normal[axis] = -relative_velocity[axis].signum();
+            }
+        }
+    }
+
+    if radius > 0.0 {
+        let mut consider_round = |t: f32| {
+            if t < best_t {
+                best_t = t;
+                let center = start + relative_velocity * t;
+                best_normal = (center - center.clamp(-aabb_half, aabb_half)).normalize_or_zero();
+            }
+        };
+
+        // Rounded edges: ignore the edge's own axis, test a circle, then
+        // check the hit is within the edge's length.
+        for axis in 0..3 {
+            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+            for (su, sv) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
+                let mut origin = start;
+                let mut direction = relative_velocity;
+                origin[axis] = 0.0;
+                direction[axis] = 0.0;
+                origin[u] -= su * aabb_half[u];
+                origin[v] -= sv * aabb_half[v];
+                if let Some(t) = ray_round(origin, direction, radius) {
+                    if (start[axis] + relative_velocity[axis] * t).abs() <= aabb_half[axis] {
+                        consider_round(t);
+                    }
+                }
+            }
+        }
+
+        // Rounded corners.
+        for i in 0..8 {
+            let sign = |bit: usize| if i & bit == 0 { -1.0 } else { 1.0 };
+            let corner = aabb_half * Vec3::new(sign(1), sign(2), sign(4));
+            if let Some(t) = ray_round(start - corner, relative_velocity, radius) {
+                consider_round(t);
+            }
+        }
+    }
+
+    (best_t <= 1.0).then(|| SweepCollision {
+        t: best_t,
+        normal: best_normal,
+        center_at_impact: sphere_body_data.position + sphere_body_data.velocity * dt * best_t,
     })
 }
 
 /// Sweeps a sphere against a translating, axis-aligned bounded plane.
 ///
-/// The plane does not rotate during the sweep. Its normal axis determines
-/// the candidate crossing time. Its two tangent axes check whether that
-/// crossing falls within the radius-expanded rectangular bounds. This
-/// expansion can report false positives near the bounds' corners.
+/// Returns `None` if there is no relative motion, even when overlapping.
 pub fn sweep_sphere_plane(
     sphere_body_data: SphereBodyData,
     plane_body_data: PlaneBodyData,
     dt: f32,
 ) -> Option<SweepCollision> {
-    let normal_axis = if plane_body_data.normal.x.abs() >= plane_body_data.normal.y.abs()
-        && plane_body_data.normal.x.abs() >= plane_body_data.normal.z.abs()
-    {
-        0
-    } else if plane_body_data.normal.y.abs() >= plane_body_data.normal.z.abs() {
-        1
+    let normal = plane_body_data.normal.abs();
+    let size = plane_body_data.half_extents;
+    let half_extents = if normal.x >= normal.y && normal.x >= normal.z {
+        Vec3::new(0.0, size.x, size.y)
+    } else if normal.y >= normal.z {
+        Vec3::new(size.x, 0.0, size.y)
     } else {
-        2
-    };
-    let (tangent_a_axis, tangent_b_axis) = match normal_axis {
-        0 => (1, 2),
-        1 => (0, 2),
-        _ => (0, 1),
+        Vec3::new(size.x, size.y, 0.0)
     };
 
-    let motion = (sphere_body_data.velocity - plane_body_data.velocity) * dt;
-
-    // Find when the sphere's center crosses the radius-expanded plane.
-    let normal_interval = axis_slab_interval(
-        sphere_body_data.position[normal_axis],
-        motion[normal_axis],
-        plane_body_data.position[normal_axis] - sphere_body_data.radius,
-        plane_body_data.position[normal_axis] + sphere_body_data.radius,
+    let mut collision = sweep_sphere_aabb(
+        sphere_body_data,
+        AABBBodyData {
+            position: plane_body_data.position,
+            velocity: plane_body_data.velocity,
+            half_extents,
+        },
+        dt,
     )?;
 
-    let tangent_a_interval = axis_slab_interval(
-        sphere_body_data.position[tangent_a_axis],
-        motion[tangent_a_axis],
-        plane_body_data.position[tangent_a_axis]
-            - (plane_body_data.half_extents.x + sphere_body_data.radius),
-        plane_body_data.position[tangent_a_axis]
-            + (plane_body_data.half_extents.x + sphere_body_data.radius),
-    )?;
-    let tangent_b_interval = axis_slab_interval(
-        sphere_body_data.position[tangent_b_axis],
-        motion[tangent_b_axis],
-        plane_body_data.position[tangent_b_axis]
-            - (plane_body_data.half_extents.y + sphere_body_data.radius),
-        plane_body_data.position[tangent_b_axis]
-            + (plane_body_data.half_extents.y + sphere_body_data.radius),
-    )?;
+    // Always report the face normal, even for a rim hit, so a paddle sends the
+    // ball back instead of deflecting it sideways and letting it slip past.
+    let offset = sphere_body_data.position - plane_body_data.position;
+    let side = if offset.dot(plane_body_data.normal) < 0.0 {
+        -1.0
+    } else {
+        1.0
+    };
+    collision.normal = plane_body_data.normal * side;
 
-    let t_enter = normal_interval
-        .0
-        .max(tangent_a_interval.0)
-        .max(tangent_b_interval.0);
-    let t_exit = normal_interval
-        .1
-        .min(tangent_a_interval.1)
-        .min(tangent_b_interval.1);
-
-    if t_enter > t_exit {
-        return None;
-    }
-    // All three axes were motionless-but-already-inside: no directed
-    // entry to report (mirrors sweep_sphere_aabb's identical check).
-    if t_enter.is_infinite() {
-        return None;
-    }
-    if t_enter > 1.0 || t_exit < 0.0 {
-        return None;
-    }
-
-    let t_collision = t_enter.max(0.0);
-    let relative_contact_point = sphere_body_data.position + motion * t_collision;
-    let center_at_impact = relative_contact_point + plane_body_data.velocity * dt * t_collision;
-
-    // // Choose the plane's outward-facing side from the sphere's start position.
-    let side = (sphere_body_data.position - plane_body_data.position)
-        .dot(plane_body_data.normal)
-        .signum();
-    let side = if side == 0.0 { 1.0 } else { side };
-
-    Some(SweepCollision {
-        t: t_collision,
-        normal: plane_body_data.normal * side,
-        center_at_impact,
-    })
+    Some(collision)
 }
 
 /// Returns the time interval when `start + d * t` lies within `[lo, hi]`.
@@ -228,4 +198,30 @@ fn axis_slab_interval(start: f32, d: f32, lo: f32, hi: f32) -> Option<(f32, f32)
         std::mem::swap(&mut t1, &mut t2);
     }
     Some((t1, t2))
+}
+
+/// Entry time and entry axis of `start + motion * t` into a box at the origin.
+fn ray_box(start: Vec3, motion: Vec3, half: Vec3) -> Option<(f32, usize)> {
+    let (mut enter, mut exit, mut enter_axis) = (f32::NEG_INFINITY, f32::INFINITY, 0);
+    for axis in 0..3 {
+        let (t1, t2) = axis_slab_interval(start[axis], motion[axis], -half[axis], half[axis])?;
+        if t1 > enter {
+            enter = t1;
+            enter_axis = axis;
+        }
+        exit = exit.min(t2);
+    }
+    (enter <= exit && enter >= 0.0).then_some((enter, enter_axis))
+}
+
+/// Entry time of `origin + direction * t` into a circle or sphere at the origin.
+fn ray_round(origin: Vec3, direction: Vec3, radius: f32) -> Option<f32> {
+    let a = direction.length_squared();
+    let b = origin.dot(direction);
+    let discriminant = b * b - a * (origin.length_squared() - radius * radius);
+    if a == 0.0 || discriminant < 0.0 {
+        return None;
+    }
+    let t = (-b - discriminant.sqrt()) / a;
+    (t >= 0.0).then_some(t)
 }

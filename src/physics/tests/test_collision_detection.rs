@@ -46,8 +46,8 @@ fn assert_sweep_collision_approx_eq(
         },
         aabb_body_data: collision_detection::AABBBodyData {
             position: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
             velocity: Vec3::ZERO,
+            half_extents: Vec3::new(1.0, 1.0, 1.0),
         },
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
@@ -63,12 +63,11 @@ fn assert_sweep_collision_approx_eq(
             position: Vec3::new(-2.0, -2.0, 0.0),
             velocity: Vec3::new(4.0, 3.0, 0.0),
             radius: 0.0,
-
         },
         aabb_body_data: collision_detection::AABBBodyData {
             position: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
             velocity: Vec3::ZERO,
+            half_extents: Vec3::new(1.0, 1.0, 1.0),
         },
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
@@ -228,11 +227,10 @@ fn assert_sweep_collision_approx_eq(
 // normal-axis velocity component was small enough that its sign was
 // dominated by float noise from one frame to the next, so the reported
 // normal flip-flopped and the sphere never cleanly separated.
+// Embedded near the min-x face and actively separating: the normal must
+// follow position (-x), not the sign of the motion.
 #[test_case(
     SweepSphereAabbCase {
-        // Sphere is embedded near the box's min-x face (position clearly
-        // on the -x side) but its velocity is small and points further
-        // in -x, i.e. it is actively separating, not approaching.
         sphere_body_data: collision_detection::SphereBodyData {
             position: Vec3::new(-1.05, 0.0, 0.0),
             velocity: Vec3::new(-0.01, 0.0, 0.0),
@@ -246,22 +244,14 @@ fn assert_sweep_collision_approx_eq(
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
             t: 0.0,
-            // The old motion-sign-based formula (-motion.x.signum()) would
-            // report +1.0 here - pointing back INTO the box - because
-            // motion.x is negative. That's backwards: the sphere is
-            // sitting on the box's -x side and moving further away, so
-            // the correct outward normal is -1.0, matching its position.
             normal: Vec3::new(-1.0, 0.0, 0.0),
             center_at_impact: Vec3::new(-1.05, 0.0, 0.0),
         }),
     }; "regression: already overlapping with separating motion reports the position-derived normal, not a sign-flipped one"
 )]
+// Same overlap, but pressing further in: position and motion agree.
 #[test_case(
     SweepSphereAabbCase {
-        // Same overlapping regime, but this time motion points further
-        // INTO the box on the entered axis. Position-based and
-        // motion-based normals happen to agree here - included to confirm
-        // the fix doesn't change behavior for the case it isn't targeting.
         sphere_body_data: collision_detection::SphereBodyData {
             position: Vec3::new(-1.05, 0.0, 0.0),
             velocity: Vec3::new(-3.0, 0.0, 0.0),
@@ -280,11 +270,9 @@ fn assert_sweep_collision_approx_eq(
         }),
     }; "already overlapping with motion still pressing into the same face - position and motion agree"
 )]
+// At the exact center, position gives no side, so fall back to motion.
 #[test_case(
     SweepSphereAabbCase {
-        // Sphere sits exactly at the box's center on the entered axis, so
-        // position carries no side information (side == 0.0) and the
-        // computation must fall back to the motion-sign formula.
         sphere_body_data: collision_detection::SphereBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::new(-3.0, 0.0, 0.0),
@@ -298,12 +286,48 @@ fn assert_sweep_collision_approx_eq(
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
             t: 0.0,
-            // Falls back to -motion.x.signum() = -(-1.0) = 1.0, since
-            // position gives no signal (start == aabb center on this axis).
             normal: Vec3::new(1.0, 0.0, 0.0),
             center_at_impact: Vec3::ZERO,
         }),
     }; "regression: position gives no side signal at the box's exact center, falls back to motion-based normal"
+)]
+// --- Rounded edges (exact Minkowski sum) ---
+#[test_case(
+    SweepSphereAabbCase {
+        sphere_body_data: collision_detection::SphereBodyData {
+            position: Vec3::new(-5.0, 1.4, 1.4),
+            velocity: Vec3::new(10.0, 0.0, 0.0),
+            radius: 0.5,
+        },
+        aabb_body_data: collision_detection::AABBBodyData {
+            position: Vec3::ZERO,
+            velocity: Vec3::ZERO,
+            half_extents: Vec3::new(1.0, 1.0, 1.0),
+        },
+        dt: 1.0,
+        expected: None,
+    }; "no collision - path passes just outside a rounded edge"
+)]
+// Contact is where x = -1 - sqrt(0.07), against the edge at (y, z) = (1, 1).
+#[test_case(
+    SweepSphereAabbCase {
+        sphere_body_data: collision_detection::SphereBodyData {
+            position: Vec3::new(-5.0, 1.3, 1.3),
+            velocity: Vec3::new(10.0, 0.0, 0.0),
+            radius: 0.5,
+        },
+        aabb_body_data: collision_detection::AABBBodyData {
+            position: Vec3::ZERO,
+            velocity: Vec3::ZERO,
+            half_extents: Vec3::new(1.0, 1.0, 1.0),
+        },
+        dt: 1.0,
+        expected: Some(collision_detection::SweepCollision {
+            t: 0.373_542_5,
+            normal: Vec3::new(-0.529_150_3, 0.6, 0.6),
+            center_at_impact: Vec3::new(-1.264_575_1, 1.3, 1.3),
+        }),
+    }; "collision on a rounded edge has a diagonal normal"
 )]
 fn test_sweep_sphere_aabb(case: SweepSphereAabbCase) {
     let actual =
@@ -318,8 +342,8 @@ fn test_sweep_sphere_aabb(case: SweepSphereAabbCase) {
 
 #[derive(Clone, Default)]
 struct SweepSpherePlaneCase {
-    sphere_body_data: SphereBodyData,
-    plane_body_data: PlaneBodyData,
+    sphere_body_data: collision_detection::SphereBodyData,
+    plane_body_data: collision_detection::PlaneBodyData,
     dt: f32,
     expected: Option<collision_detection::SweepCollision>,
 }
@@ -400,6 +424,7 @@ struct SweepSpherePlaneCase {
         expected: None,
     }; "no collision - normal-axis approach doesn't reach the plane within this frame"
 )]
+// Sphere sits exactly on the plane: `side` defaults to the positive normal.
 #[test_case(
     SweepSpherePlaneCase {
         sphere_body_data: collision_detection::SphereBodyData {
@@ -416,10 +441,6 @@ struct SweepSpherePlaneCase {
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
             t: 0.0,
-            // Sphere sits exactly on the plane, so the offset dot product
-            // is exactly zero and `side` has no signal - documents the
-            // existing tie-break choice (defaults to the positive-normal
-            // side) rather than testing a load-bearing behavior.
             normal: Vec3::new(0.0, 0.0, 1.0),
             center_at_impact: Vec3::ZERO,
         }),
@@ -480,6 +501,7 @@ struct SweepSpherePlaneCase {
         expected: None,
     }; "stationary sphere already touching the plane has no directed entry, so no collision is reported"
 )]
+// The plane does all the moving; the sphere's center stays where it was.
 #[test_case(
     SweepSpherePlaneCase {
         sphere_body_data: collision_detection::SphereBodyData {
@@ -497,12 +519,6 @@ struct SweepSpherePlaneCase {
         expected: Some(collision_detection::SweepCollision {
             t: 0.95,
             normal: Vec3::new(0.0, 0.0, -1.0),
-            // Sphere itself never moves (velocity is zero) - the plane
-            // moves to meet it - so the contact point (the sphere's
-            // center at impact) is just the sphere's original position.
-            // This is the case the aabb_velocity/dt/t_collision correction
-            // term exists for: getting this right even though the
-            // "other" collider is the one doing all the moving.
             center_at_impact: Vec3::new(0.0, 0.0, -5.0),
         }),
     }; "moving plane meets a stationary sphere - contact point still correct in world space"
@@ -522,11 +538,11 @@ struct SweepSpherePlaneCase {
         },
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
-            t: 0.45,
+            t: 0.46,
             normal: Vec3::new(0.0, 0.0, -1.0),
-            center_at_impact: Vec3::new(2.3, 0.0, -0.5),
+            center_at_impact: Vec3::new(2.3, 0.0, -0.4),
         }),
-    }; "regression: sphere's center sits past the raw edge (2.3 > 2.0) but within the radius-expanded bound (2.3 < 2.5) - this is the tunneling bug's original fix"
+    }; "center past the raw edge (2.3 > 2.0) hits the rounded rim a little later, but bounces off the face"
 )]
 #[test_case(
     SweepSpherePlaneCase {
@@ -568,14 +584,9 @@ struct SweepSpherePlaneCase {
 )]
 fn test_sweep_sphere_plane(case: SweepSpherePlaneCase) {
     let actual = collision_detection::sweep_sphere_plane(
-        case.sphere_position,
-        case.sphere_velocity,
+        case.sphere_body_data,
+        case.plane_body_data,
         case.dt,
-        case.sphere_radius,
-        case.plane_position,
-        case.plane_velocity,
-        case.plane_normal,
-        case.plane_half_extents,
     );
 
     match (actual, case.expected) {

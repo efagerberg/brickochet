@@ -1,0 +1,173 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brickochet Continuous Collision Detection</title>
+<meta name="claude:search" content="An interactive lesson on continuous collision detection for a sphere against a box or a flat plane. Drag shapes to follow the Minkowski difference, overlap check, relative movement and hit time step by step. Graph-paper diagrams with live results.">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f7f9;--panel:#fff;--ink:#16252f;--grid:#dde6ec;--box:#2463a6;--grow:#b97900;--ball:#bd2f66;--hit:#177a4b;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#111c24;--panel:#18262f;--ink:#e4edf2;--grid:#273945;--box:#70b0ee;--grow:#efb53c;--ball:#f477a6;--hit:#5bd394}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111c24;--panel:#18262f;--ink:#e4edf2;--grid:#273945;--box:#70b0ee;--grow:#efb53c;--ball:#f477a6;--hit:#5bd394}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Atkinson Hyperlegible",system-ui,sans-serif}
+main{max-width:46rem;margin:auto;padding:1.5rem 1rem 4rem}
+h1{font-size:2.1rem;line-height:1.15}h2{font-size:1.35rem;margin-top:2.8rem}
+svg{display:block;width:100%;background:var(--panel);border:1px solid var(--grid);border-radius:6px}
+.d{touch-action:none}
+label{display:block;margin:.6rem 0}input[type=range]{width:100%;accent-color:var(--box)}
+.h{cursor:grab}.h:focus{outline:none}.h:focus circle{stroke:var(--ink);stroke-width:4}
+text{fill:var(--ink);font-size:17px}
+.say{font-weight:700;min-height:3.2em}
+pre{background:var(--panel);padding:.8rem;overflow-x:auto;font-size:.85rem;border-radius:6px}
+</style>
+<main>
+<h1>Fixing tunneling in arcade physics</h1>
+
+<h2>The problem</h2>
+<p>Basic arcade physics moves an object, then checks whether it overlaps anything. A fast object can jump past another between checks.</p>
+<svg id="tun" viewBox="0 0 600 90" role="img" aria-label="Ball positions per frame around a thin wall"></svg>
+<label>Distance per frame: <output id="spv"></output><input id="sp" type="range" min="20" max="240" value="70"></label>
+<p class="say" id="tsay" aria-live="polite"></p>
+
+<h2>The solution</h2>
+<p>Check the whole path, not just where it ends. Find <em>when</em> during the frame a sphere first touches a box or plane, and stop it there. The trick is to turn a moving sphere and a moving box into one moving point and one still shape.</p>
+<p>The tool for this is the <strong>Minkowski difference</strong>. It combines sphere A and box B into a single shape, B − A, so that asking whether they touch becomes asking whether a point is inside it. The point is the origin, and the combined movement of A and B moves it.</p>
+
+<h2>The implementation: sphere vs box</h2>
+<p>Compute the Minkowski difference, check for overlap, combine the movements, find the hit time, then move both objects that far.</p>
+<p>For a sphere and a box, B − A is a box with rounded edges and corners, and we test it <strong>exactly</strong>.</p>
+<svg id="sum1" viewBox="0 0 600 160" role="img" aria-label="A box combined with a circle gives a larger box with rounded corners"></svg>
+<p>Solid amber is the shape we test. The dashed outline is a sharp box, which would wrongly count hits in its corners.</p>
+
+<h2>Step by step: sphere vs box</h2>
+<p>All five steps share one example, shown in 2D, so the sphere is a circle. Drag the dots, or focus one and use the arrow keys. Boxes do not rotate.</p>
+
+<h3>1. Minkowski difference</h3>
+<p>B − A is the box, grown by the sphere’s radius with rounded corners. Its center is B’s center minus A’s, measured from the origin.</p>
+<p>Why it works: B − A holds every point of B minus every point of A. It contains zero (the origin) only if some point of B equals some point of A, which means they overlap.</p>
+<svg id="s1" class="d" viewBox="0 0 700 340" aria-label="Step 1"></svg>
+
+<h3>2. Overlap check</h3>
+<p>If B − A contains the origin, the two already overlap and the hit time is 0. In practice: is the closest point of the box to the sphere’s center within one radius?</p>
+<svg id="s2" class="d" viewBox="0 0 700 340" aria-label="Step 2"></svg>
+<p class="say" id="m2" aria-live="polite"></p>
+
+<h3>3. Relative movement</h3>
+<p>Subtract B’s movement from A’s. Now B can be treated as still. The order flips from step 1 on purpose: the B − A shape stays put, and the point starting at the origin carries A’s movement as seen from B.</p>
+<p>If there is no relative movement, our code reports no collision, even when the two overlap.</p>
+<svg id="s3" class="d" viewBox="0 0 700 340" aria-label="Step 3"></svg>
+
+<h3>4. Find the hit time</h3>
+<p>Ray cast from the origin along the relative movement. The rounded shape is made of simple pieces, and the earliest entry into any of them wins:</p>
+<ul>
+<li>Flat faces: boxes grown along one axis each, checked with the slab test. A slab is the strip between two opposite faces, and the point is inside a box only while inside all its slabs.</li>
+<li>Rounded parts: circles at the corners here. In 3D these are 12 edge cylinders and 8 corner spheres.</li>
+</ul>
+<p>Hint: the slab test is powered by the separating axis theorem. Shapes are apart if some axis shows a gap. The x and y axes settle it for two boxes, but a rounded corner needs one more axis, which is why it gets its own check.</p>
+<svg id="s4" class="d" viewBox="0 0 700 340" aria-label="Step 4"></svg>
+<p class="say" id="m4" aria-live="polite"></p>
+
+<h3>5. Move to the hit time</h3>
+<p>Time 0 is the start of the frame and 1 is the end. Both objects stop at the hit time.</p>
+<svg id="s5" viewBox="0 0 700 340" role="img" aria-label="Step 5"></svg>
+<label>Time: <output id="tv"></output><input id="t" type="range" min="0" max="1" step="0.01" value="0"></label>
+<p class="say" id="m5" aria-live="polite"></p>
+
+<h2>Sphere vs plane</h2>
+<p>Here a plane is a flat, axis-aligned rectangle with limited width and height. The exact combined shape is a thin slab with a rounded rim.</p>
+<p>It is tested <strong>exactly</strong>, the same way as a box: treat the plane as a box with zero thickness.</p>
+<svg id="sum2" viewBox="0 0 600 160" role="img" aria-label="A flat segment combined with a circle, comparing the rounded shape with a sharp box"></svg>
+<p>Seen edge-on: solid amber is the shape we test. The dashed outline is a sharp box, which would wrongly count hits in its corners.</p>
+<p>Both diagrams draw Minkowski sums. Spheres, boxes and flat rectangles are symmetric about their centers, so the difference has the same shape, just placed relative to the origin.</p>
+<p>Limits: this assumes boxes and planes that do not rotate, and treats each object’s movement within one frame as a straight line. Paths that curve gradually over many frames are fine. Bouncing or sliding after a hit is a separate step.</p>
+</main>
+<script>
+const $=i=>document.getElementById(i);
+const S=(n,a,x='')=>`<${n} ${Object.entries(a).map(([k,v])=>`${k}="${v}"`).join(' ')}>${x}</${n}>`;
+const line=(x1,y1,x2,y2,c,o={})=>S('line',{x1,y1,x2,y2,stroke:`var(--${c})`,'stroke-width':2,...o});
+const rect=(x,y,width,height,c,o={})=>S('rect',{x,y,width,height,stroke:`var(--${c})`,fill:'none','stroke-width':2,...o});
+const circ=(cx,cy,r,c,o={})=>S('circle',{cx,cy,r,stroke:`var(--${c})`,fill:'none','stroke-width':2,...o});
+
+function tunnel(){
+  const v=+$('sp').value;$('spv').value=v;
+  let s=rect(300,10,14,70,'box',{fill:'var(--box)'}),seen=false;
+  for(let x=30;x<590;x+=v){const h=x+12>300&&x-12<314;seen=seen||h;s+=circ(x,45,12,h?'hit':'ball')}
+  $('tun').innerHTML=s;
+  $('tsay').textContent=seen?'A frame lands on the wall, so a simple overlap check notices it.':'No frame touches the wall. A simple overlap check misses it, but the ball went through.';
+}
+$('sp').oninput=tunnel;tunnel();
+
+const O=[470,160],R=28,HB=[45,35],H=[HB[0]+R,HB[1]+R];
+const P={a:[60,80],ae:[230,220],b:[190,160],be:[160,150]};
+const add=(p,q,k=1)=>[p[0]+k*q[0],p[1]+k*q[1]],sub=(p,q)=>add(p,q,-1);
+const box=(p,h,c,o)=>rect(p[0]-h[0],p[1]-h[1],2*h[0],2*h[1],c,o);
+const text=(x,y,v)=>S('text',{x,y},v),fill=c=>({fill:`var(--${c})`,'fill-opacity':.25});
+const arrow=(p,q,c)=>{const a=Math.atan2(q[1]-p[1],q[0]-p[0]),tip=d=>`${q[0]-11*Math.cos(a+d)},${q[1]-11*Math.sin(a+d)}`;return line(...p,...q,c)+(Math.hypot(...sub(q,p))>2?S('polygon',{points:`${q} ${tip(.45)} ${tip(-.45)}`,fill:`var(--${c})`}):'')};
+function slab(d,lo,hi){
+  if(!d)return lo>0||hi<0?[1/0,-1/0]:[-1/0,1/0];
+  return[Math.min(lo/d,hi/d),Math.max(lo/d,hi/d)];
+}
+function cast(m,c,h){
+  const I=[0,1].map(i=>slab(m[i],c[i]-h[i],c[i]+h[i]));
+  const enter=Math.max(I[0][0],I[1][0]),exit=Math.min(I[0][1],I[1][1]);
+  return{I,t:enter<=exit&&isFinite(enter)&&enter>=0?enter:1/0};
+}
+function corner(m,c){
+  const a=m[0]*m[0]+m[1]*m[1],b=-(c[0]*m[0]+c[1]*m[1]),d=b*b-a*(c[0]*c[0]+c[1]*c[1]-R*R);
+  if(!a||d<0)return 1/0;
+  const t=(-b-Math.sqrt(d))/a;return t>=0?t:1/0;
+}
+function solve(){
+  const va=sub(P.ae,P.a),vb=sub(P.be,P.b),m=sub(va,vb),c=sub(P.b,P.a),D=add(O,c);
+  const still=!m[0]&&!m[1];
+  const over=Math.hypot(...[0,1].map(i=>Math.max(Math.abs(c[i])-HB[i],0)))<=R;
+  const sharp=cast(m,c,H);
+  let t=Math.min(cast(m,c,[H[0],HB[1]]).t,cast(m,c,[HB[0],H[1]]).t);
+  for(const x of[-1,1])for(const y of[-1,1])t=Math.min(t,corner(m,add(c,[x*HB[0],y*HB[1]])));
+  const hit=!still&&(over||t<=1);
+  return{va,vb,m,D,sharp,still,over,hit,th:over?0:t};
+}
+const circle=(p,o)=>circ(...p,R,'ball',o);
+const boxes=()=>circle(P.a,fill('ball'))+box(P.b,HB,'box',fill('box'))+text(P.a[0]-6,P.a[1]+6,'A')+text(P.b[0]-6,P.b[1]+6,'B');
+const diff=(r,c='grow')=>box(r.D,H,c,{rx:R,...fill(c)})+box(r.D,HB,c,{'stroke-dasharray':'3 5'})+text(r.D[0]-22,r.D[1]+6,'B − A');
+const origin=()=>circ(...O,5,'ink',{fill:'var(--ink)'})+text(O[0]-60,O[1]-9,'origin');
+
+const views=[];
+function view(id,handles,draw){
+  const svg=$(id);
+  svg.innerHTML='<g></g>'+handles.map((h,i)=>S('g',{class:'h','data-i':i,tabindex:0,role:'button','aria-label':h.name},circ(0,0,9,'ink',{fill:'var(--panel)'})+text(12,-11,h.label))).join('');
+  views.push(()=>{const r=solve();svg.firstChild.innerHTML=draw(r);svg.querySelectorAll('.h').forEach(g=>g.setAttribute('transform',`translate(${handles[g.dataset.i].get()})`))});
+  const move=(i,p)=>{handles[i].set(p.map(Math.round));update()};
+  let drag=null;
+  svg.onpointerdown=e=>{const g=e.target.closest('.h');if(g){drag=g.dataset.i;svg.setPointerCapture(e.pointerId)}};
+  svg.onpointermove=e=>{if(drag===null)return;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());move(drag,[p.x,p.y])};
+  svg.onpointerup=svg.onpointercancel=()=>drag=null;
+  svg.onkeydown=e=>{const g=e.target.closest('.h'),v={ArrowLeft:[-5,0],ArrowRight:[5,0],ArrowUp:[0,-5],ArrowDown:[0,5]}[e.key];if(g&&v){e.preventDefault();move(g.dataset.i,add(handles[g.dataset.i].get(),v))}};
+}
+const update=()=>views.forEach(f=>f());
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+const start=k=>({name:'Move '+k.toUpperCase(),label:'move '+k.toUpperCase(),get:()=>P[k],set:p=>{const n=[clamp(p[0],45,240),clamp(p[1],40,300)];P[k+'e']=add(P[k+'e'],sub(n,P[k]));P[k]=n}});
+const end=k=>({name:'Change movement of '+k[0].toUpperCase(),label:k[0].toUpperCase()+' movement',get:()=>P[k],set:p=>P[k]=[clamp(p[0],10,300),clamp(p[1],10,330)]});
+const f=n=>n.toFixed(2);
+
+view('s1',[start('a'),start('b')],r=>boxes()+diff(r)+origin());
+view('s2',[start('a'),start('b')],r=>{$('m2').textContent=r.over?'Overlap: the hit time is 0, as long as something is moving.':'No overlap yet: continue to step 3.';return boxes()+diff(r,r.over?'hit':'grow')+origin()});
+view('s3',[end('ae'),end('be')],r=>boxes()+arrow(P.a,P.ae,'ball')+arrow(P.b,P.be,'box')+origin()+arrow(O,add(O,r.m),'ink')+text(400,30,'A − B movement'));
+view('s4',[{name:'Change relative movement',label:'tip',get:()=>add(O,sub(sub(P.ae,P.a),sub(P.be,P.b))),set:p=>P.ae=add(P.a,add(sub(p,O),sub(P.be,P.b)))}],r=>{
+  const s=r.sharp.t;
+  $('m4').textContent=r.still?'No relative movement: no collision reported.':r.over?'Already overlapping, so the hit time is 0.':r.hit?`Hit at t = ${f(r.th)}.`+(r.th-s>.001?` A sharp box would have said ${f(s)}, which is too early.`:''):s<=1?'No hit. A sharp box would have wrongly reported one here.':'No hit during this frame.';
+  return rect(r.D[0]-H[0],0,2*H[0],340,'box',{...fill('box'),stroke:'none'})+rect(0,r.D[1]-H[1],700,2*H[1],'ball',{...fill('ball'),stroke:'none'})+diff(r)+arrow(O,add(O,r.m),'ink')+origin()+(r.hit?circ(...add(O,r.m,r.th),7,'hit',{fill:'var(--hit)'}):'');
+});
+view('s5',[],r=>{
+  const t=+$('t').value,u=r.hit?Math.min(t,r.th):t;
+  $('tv').value=f(t);
+  $('m5').textContent=!r.hit?'No hit: both complete their movement.':t>=r.th?`Stopped at the hit time, ${f(r.th)}.`:`Moving. They will touch at ${f(r.th)}.`;
+  const a=add(P.a,r.va,u),b=add(P.b,r.vb,u);
+  return arrow(P.a,P.ae,'ball')+arrow(P.b,P.be,'box')+circle(P.a,{'stroke-dasharray':'4 4'})+box(P.b,HB,'box',{'stroke-dasharray':'4 4'})+circle(a,fill('ball'))+box(b,HB,'box',fill('box'))+text(a[0]-6,a[1]+6,'A')+text(b[0]-6,b[1]+6,'B');
+});
+const sign=x=>S('text',{x,y:86,style:'font-size:30px'},x<250?'+':'=');
+const ball=rect(215,55,50,50,'ball',{rx:25,fill:'var(--ball)','fill-opacity':.25})+sign(170)+sign(310)+line(240,80,265,80,'ball')+text(248,74,'r');
+$('sum1').innerHTML=rect(50,45,100,70,'box',{fill:'var(--box)','fill-opacity':.25})+text(82,85,'box')+ball+rect(390,20,150,120,'grow',{rx:25,fill:'var(--grow)','fill-opacity':.25})+rect(390,20,150,120,'grow',{'stroke-dasharray':'4 4'})+rect(415,45,100,70,'box',{'stroke-dasharray':'4 4'});
+$('sum2').innerHTML=line(50,80,150,80,'box',{'stroke-width':5})+text(78,108,'plane')+ball+rect(390,55,150,50,'grow',{rx:25,fill:'var(--grow)','fill-opacity':.25})+rect(390,55,150,50,'grow',{'stroke-dasharray':'4 4'})+line(415,80,515,80,'box',{'stroke-width':3});
+$('t').oninput=update;update();
+</script>
