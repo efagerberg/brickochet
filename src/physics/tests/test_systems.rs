@@ -7,7 +7,7 @@ use crate::{physics, test_utils};
 struct ApplyVelocityCase {
     velocity: Vec3,
     delta_secs: f32,
-    collision: Option<physics::collision_detection::SweepCollision>,
+    collisions: Vec<physics::collision_detection::SweepCollision>,
     expected_translation: Vec3,
 }
 
@@ -31,14 +31,38 @@ struct ApplyVelocityCase {
     ApplyVelocityCase {
         velocity: Vec3::new(0.0, -2.0, 0.0),
         delta_secs: 1.0,
-        collision: Some(physics::collision_detection::SweepCollision {
+        collisions: vec![physics::collision_detection::SweepCollision {
             t: 0.5,
             center_at_impact: Vec3::new(0.0, 1.0, 0.0),
             normal: Vec3::new(0.0, -1.0, 0.0),
-        }),
+        }],
         expected_translation: Vec3::new(0.0, -physics::systems::COLLISION_SEPARATION_EPSILON, 0.0),
     }
 ; "Continues path after a collision")]
+#[test_case(
+    ApplyVelocityCase {
+        velocity: Vec3::new(0.0, -2.0, 0.0),
+        delta_secs: 1.0,
+        collisions: vec![
+            physics::collision_detection::SweepCollision {
+                t: 0.80,
+                center_at_impact: Vec3::new(0.0, 1.0, 0.0),
+                normal: Vec3::new(0.0, -1.0, 0.0),
+            },
+            physics::collision_detection::SweepCollision {
+                t: 0.9,
+                center_at_impact: Vec3::new(0.0, 2.0, 0.0),
+                normal: Vec3::new(0.0, -2.0, 0.0),
+            },
+            physics::collision_detection::SweepCollision {
+                t: 0.5,
+                center_at_impact: Vec3::new(0.0, 1.0, 0.0),
+                normal: Vec3::new(0.0, 1.0, 0.0),
+            },
+        ],
+        expected_translation: Vec3::new(0.0, physics::systems::COLLISION_SEPARATION_EPSILON, 0.0),
+    }
+; "Only applies earliest collision")]
 fn test_apply_velocity_moves_transform(case: ApplyVelocityCase) {
     let mut app = App::new();
 
@@ -56,7 +80,7 @@ fn test_apply_velocity_moves_transform(case: ApplyVelocityCase) {
     app.add_message::<physics::messages::CollisionMessage>();
     app.add_systems(Update, physics::systems::apply_velocity);
 
-    if let Some(collision) = case.collision {
+    for collision in case.collisions {
         let b_entity = app.world_mut().spawn_empty().id();
         app.world_mut()
             .resource_mut::<Messages<physics::messages::CollisionMessage>>()
@@ -195,11 +219,20 @@ struct CuboidProperties {
     should_collide: bool,
 }
 
+struct PlaneProperties {
+    translation: Vec3,
+    half_extents: Vec2,
+    normal: Vec3,
+    should_collide: bool,
+}
+
+#[derive(Default)]
 struct DetectCollisionCase {
     sphere_translation: Vec3,
     sphere_radius: f32,
     sphere_velocity: Vec3,
     cuboids: Vec<CuboidProperties>,
+    planes: Vec<PlaneProperties>,
     delta_secs: f32,
 }
 
@@ -216,6 +249,7 @@ struct DetectCollisionCase {
             }
         ],
         delta_secs: 1.0,
+        ..default()
     }; "sphere collides with cuboid")]
 #[test_case(
     DetectCollisionCase {
@@ -224,20 +258,30 @@ struct DetectCollisionCase {
         sphere_velocity: Vec3::new(1.0, 0.0, 0.0),
         cuboids: vec![
             CuboidProperties {
-                // Farther along the path: sphere reaches this second.
+                // Farther along the path: sphere reaches this last.
                 translation: Vec3::new(0.8, 0.0, 0.0),
                 half_extents: Vec3::new(0.1, 0.1, 0.1),
                 should_collide: false,
             },
             CuboidProperties {
-                // Closer: sphere reaches this first
+                // Closer: sphere reaches this second
                 translation: Vec3::new(0.5, 0.0, 0.0),
                 half_extents: Vec3::new(0.1, 0.1, 0.1),
+                should_collide: false,
+            }
+        ],
+        planes: vec![
+            PlaneProperties {
+                // Closest: sphere reaches this first
+                translation: Vec3::new(0.2, 0.0, 0.0),
+                half_extents: Vec2::new(0.1, 0.1),
+                normal: Vec3::new(-1.0, 0.0, 0.0),
                 should_collide: true,
             }
         ],
         delta_secs: 1.0,
-    }; "only detects earliest collision (earliest last)")]
+        ..default()
+    }; "only detects earliest collision (earliest listed last)")]
 #[test_case(
     DetectCollisionCase {
         sphere_translation: Vec3::new(0.0, 0.0, 0.0),
@@ -257,8 +301,18 @@ struct DetectCollisionCase {
                 should_collide: false,
             },
         ],
+        planes: vec![
+            PlaneProperties {
+                // Farthest: sphere reaches this last
+                translation: Vec3::new(1.0, 0.0, 0.0),
+                half_extents: Vec2::new(0.1, 0.1),
+                normal: Vec3::new(-1.0, 0.0, 0.0),
+                should_collide: false,
+            }
+        ],
         delta_secs: 1.0,
-    }; "only detects earliest collision (earliest first)")]
+        ..default()
+    }; "only detects earliest collision (earliest listed first)")]
 #[test_case(
     DetectCollisionCase {
         sphere_translation: Vec3::new(0.0, 0.0, 0.0),
@@ -271,8 +325,34 @@ struct DetectCollisionCase {
                 should_collide: false,
             }
         ],
+        planes: vec![
+            PlaneProperties {
+                translation: Vec3::new(5.0, 0.0, 0.0),
+                half_extents: Vec2::new(1.0, 1.0),
+                normal: Vec3::new(1.0, 1.0, 1.0),
+                should_collide: false,
+            }
+        ],
         delta_secs: 1.0,
+        ..default()
     }; "no collision"
+)]
+#[test_case(
+    DetectCollisionCase {
+        sphere_translation: Vec3::new(0.0, 0.0, 0.0),
+        sphere_radius: 1.0,
+        sphere_velocity: Vec3::new(1.0, 1.0, 1.0),
+        planes: vec![
+            PlaneProperties {
+                translation: Vec3::new(1.0, 0.0, 0.0),
+                half_extents: Vec2::new(1.0, 1.0),
+                normal: Vec3::new(-1.0, -1.0, -1.0),
+                should_collide: true,
+            }
+        ],
+        delta_secs: 1.0,
+        ..default()
+    }; "collides with plane"
 )]
 fn test_detect_collisions(case: DetectCollisionCase) {
     let mut app = App::new();
@@ -307,6 +387,24 @@ fn test_detect_collisions(case: DetectCollisionCase) {
         })
         .collect();
 
+    let plane_to_props: entity::EntityHashMap<PlaneProperties> = case
+        .planes
+        .into_iter()
+        .map(|props| {
+            let entity = app
+                .world_mut()
+                .spawn((
+                    Transform::from_translation(props.translation),
+                    physics::components::PlaneCollider {
+                        half_extents: props.half_extents,
+                        normal: props.normal,
+                    },
+                ))
+                .id();
+            (entity, props)
+        })
+        .collect();
+
     let mut time: Time = Time::default();
     time.advance_by(std::time::Duration::from_secs_f32(case.delta_secs));
     app.insert_resource(time);
@@ -333,6 +431,14 @@ fn test_detect_collisions(case: DetectCollisionCase) {
             collided_entities.contains(entity),
             props.should_collide,
             "collision mismatch for cuboid {entity:?}: expected should_collide={}",
+            props.should_collide
+        );
+    }
+    for (entity, props) in &plane_to_props {
+        assert_eq!(
+            collided_entities.contains(entity),
+            props.should_collide,
+            "collision mismatch for plane {entity:?}: expected should_collide={}",
             props.should_collide
         );
     }

@@ -111,23 +111,24 @@ pub fn detect_collisions(
 ) {
     for (a_entity, a_transform, a_collider, a_velocity) in spheres.iter() {
         let mut earliest: Option<(Entity, physics::collision_detection::SweepCollision)> = None;
-        let sphere_body_data = physics::collision_detection::SphereBodyData {
+        // Approximate sphere as aabb for now. Seems to work fine enough
+        let sphere_as_aabb = physics::collision_detection::AabbBodyData {
             position: a_transform.translation,
-            radius: a_collider.radius,
             velocity: a_velocity.0,
+            half_extents: Vec3::splat(a_collider.radius),
         };
 
+        let dt = time.delta_secs();
+
         for (b_entity, b_transform, b_collider, b_velocity) in cuboids.iter() {
-            let aabb_body_data = physics::collision_detection::AABBBodyData {
+            let aabb_body_data = physics::collision_detection::AabbBodyData {
                 position: b_transform.translation,
                 velocity: b_velocity.map(|v| v.0).unwrap_or(Vec3::ZERO),
                 half_extents: b_collider.half_extents,
             };
-            match physics::collision_detection::sweep_sphere_aabb(
-                sphere_body_data,
-                aabb_body_data,
-                time.delta_secs(),
-            ) {
+
+            match physics::collision_detection::sweep_aabb_aabb(sphere_as_aabb, aabb_body_data, dt)
+            {
                 Some(collision)
                     if earliest
                         .as_ref()
@@ -140,14 +141,15 @@ pub fn detect_collisions(
             }
         }
         for (b_entity, b_transform, b_collider, b_velocity) in planes.iter() {
+            let b_velocity_or_default = b_velocity.map(|v| v.0).unwrap_or(Vec3::ZERO);
             let plane_body_data = physics::collision_detection::PlaneBodyData {
                 position: b_transform.translation,
-                velocity: b_velocity.map(|v| v.0).unwrap_or(Vec3::ZERO),
+                velocity: b_velocity_or_default,
                 half_extents: b_collider.half_extents,
                 normal: b_collider.normal,
             };
-            if let Some(collision) = physics::collision_detection::sweep_sphere_plane(
-                sphere_body_data,
+            if let Some(collision) = physics::collision_detection::sweep_aabb_plane(
+                sphere_as_aabb,
                 plane_body_data,
                 time.delta_secs(),
             ) && earliest

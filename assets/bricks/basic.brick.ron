@@ -1,4 +1,5 @@
 (
     name: "Basic Brick",
     health: 3,
+    collision_sfx: Some((path: "audio/ping.ogg", volume: 1.0)),
 )

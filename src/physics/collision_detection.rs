@@ -4,13 +4,6 @@
 use bevy::prelude::*;
 
 #[derive(Copy, Clone, Debug, PartialEq, Default)]
-pub struct SphereBodyData {
-    pub position: Vec3,
-    pub velocity: Vec3,
-    pub radius: f32,
-}
-
-#[derive(Copy, Clone, Debug, PartialEq, Default)]
 pub struct PlaneBodyData {
     pub position: Vec3,
     pub velocity: Vec3,
@@ -19,13 +12,13 @@ pub struct PlaneBodyData {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Default)]
-pub struct AABBBodyData {
+pub struct AabbBodyData {
     pub position: Vec3,
     pub velocity: Vec3,
     pub half_extents: Vec3,
 }
 
-/// Result of a swept sphere collision test.
+/// Result of a swept collision test.
 ///
 /// `t` is the fraction of the frame's relative motion at impact, clamped
 /// to `0.0` when the objects are already overlapping at the frame's start.
@@ -38,107 +31,102 @@ pub struct SweepCollision {
     pub center_at_impact: Vec3,
 }
 
-/// Sweeps a sphere against a translating, axis-aligned box.
+/// Sweeps an axis-aligned box against another.
 ///
 /// Returns `None` if there is no relative motion, even when overlapping.
-pub fn sweep_sphere_aabb(
-    sphere_body_data: SphereBodyData,
-    aabb_body_data: AABBBodyData,
-    dt: f32,
-) -> Option<SweepCollision> {
-    let aabb_half = aabb_body_data.half_extents;
-    let radius = sphere_body_data.radius;
-    let start = sphere_body_data.position - aabb_body_data.position;
-
-    // Work relative to the box, which then sits still at the origin.
-    let relative_velocity = (sphere_body_data.velocity - aabb_body_data.velocity) * dt;
-    if relative_velocity.abs().max_element() < f32::EPSILON {
+pub fn sweep_aabb_aabb(a: AabbBodyData, b: AabbBodyData, dt: f32) -> Option<SweepCollision> {
+    // Work relative to the fixed box, which then sits still at the origin.
+    let relative_motion = (a.velocity - b.velocity) * dt;
+    // No relative motion, means no collision
+    if relative_motion.abs().max_element() < f32::EPSILON {
         return None;
     }
 
-    // Already overlapping at the start of the frame?
-    let offset = start - start.clamp(-aabb_half, aabb_half);
-    let already_overlapping = offset.length_squared() <= radius * radius;
-    if already_overlapping {
-        let mut normal: Vec3 = offset.normalize_or_zero();
-        // The center is inside the box: use the nearest face.
-        if normal == Vec3::ZERO {
-            let depth = aabb_half - start.abs();
-            let axis = (0..3).min_by(|&a, &b| depth[a].total_cmp(&depth[b]))?;
-            normal[axis] = if start[axis] == 0.0 {
-                -relative_velocity[axis].signum()
-            } else {
-                start[axis].signum()
-            };
-        }
+    let expanded_half = b.half_extents + a.half_extents;
+    // Already overlapping?
+    let start = a.position - b.position;
+    if start.abs().cmple(expanded_half).all() {
+        let face_clearance = expanded_half - start.abs();
+        let nearest_face_axis =
+            (0..3).min_by(|&i, &j| face_clearance[i].total_cmp(&face_clearance[j]))?;
+
+        let mut normal = Vec3::ZERO;
+        let coordinate = start[nearest_face_axis];
+
+        normal[nearest_face_axis] = if coordinate != 0.0 {
+            coordinate.signum()
+        } else {
+            let motion = relative_motion[nearest_face_axis];
+            if motion != 0.0 { -motion.signum() } else { 1.0 }
+        };
+
         return Some(SweepCollision {
             t: 0.0,
             normal,
-            center_at_impact: sphere_body_data.position,
+            center_at_impact: a.position,
         });
     }
 
-    let mut best_t = f32::INFINITY;
-    let mut best_normal = Vec3::ZERO;
+    // Sweep the moving box's center against the expanded fixed box.
+    let (t, hit_axis) = ray_box(start, relative_motion, expanded_half)?;
 
-    // Flat faces: the box grown along one axis at a time.
-    for grown in 0..3 {
-        let mut grown_half = aabb_half;
-        grown_half[grown] += radius;
-        if let Some((t, axis)) = ray_box(start, relative_velocity, grown_half) {
-            if t < best_t {
-                best_t = t;
-                best_normal = Vec3::ZERO;
-                best_normal[axis] = -relative_velocity[axis].signum();
-            }
-        }
+    if t > 1.0 {
+        return None;
     }
 
-    (best_t <= 1.0).then(|| SweepCollision {
-        t: best_t,
-        normal: best_normal,
-        center_at_impact: sphere_body_data.position + sphere_body_data.velocity * dt * best_t,
+    let mut normal = Vec3::ZERO;
+    normal[hit_axis] = -relative_motion[hit_axis].signum();
+
+    Some(SweepCollision {
+        t,
+        normal,
+        center_at_impact: a.position + a.velocity * dt * t,
     })
 }
 
-/// Sweeps a sphere against a translating, axis-aligned bounded plane.
+/// Sweeps an axis-aligned box against a one-sided, axis-aligned bounded plane.
 ///
 /// Returns `None` if there is no relative motion, even when overlapping.
-pub fn sweep_sphere_plane(
-    sphere_body_data: SphereBodyData,
-    plane_body_data: PlaneBodyData,
-    dt: f32,
-) -> Option<SweepCollision> {
-    let normal = plane_body_data.normal.abs();
-    let size = plane_body_data.half_extents;
-    let half_extents = if normal.x >= normal.y && normal.x >= normal.z {
+pub fn sweep_aabb_plane(a: AabbBodyData, b: PlaneBodyData, dt: f32) -> Option<SweepCollision> {
+    if b.normal == Vec3::ZERO {
+        return None;
+    }
+
+    let distance_from_front = (a.position - b.position).dot(b.normal);
+    let box_reach = a.half_extents.dot(b.normal.abs());
+    if distance_from_front < -box_reach {
+        return None; // fully behind the plane
+    }
+
+    let relative_motion = (a.velocity - b.velocity) * dt;
+    let not_approaching = relative_motion.dot(b.normal) >= 0.0;
+    if not_approaching {
+        return None; // moving away or parallel, so it can't hit the front face
+    }
+
+    let abs_normal = b.normal.abs();
+    let size = b.half_extents;
+
+    // Represent the bounded plane as a zero-thickness AABB.
+    let plane_half_extents = if abs_normal.x >= abs_normal.y && abs_normal.x >= abs_normal.z {
         Vec3::new(0.0, size.x, size.y)
-    } else if normal.y >= normal.z {
+    } else if abs_normal.y >= abs_normal.z {
         Vec3::new(size.x, 0.0, size.y)
     } else {
         Vec3::new(size.x, size.y, 0.0)
     };
 
-    let mut collision = sweep_sphere_aabb(
-        sphere_body_data,
-        AABBBodyData {
-            position: plane_body_data.position,
-            velocity: plane_body_data.velocity,
-            half_extents,
+    let mut collision = sweep_aabb_aabb(
+        a,
+        AabbBodyData {
+            position: b.position,
+            velocity: b.velocity,
+            half_extents: plane_half_extents,
         },
         dt,
     )?;
 
-    // Always report the face normal, even for a rim hit, so a paddle sends the
-    // ball back instead of deflecting it sideways and letting it slip past.
-    let offset = sphere_body_data.position - plane_body_data.position;
-    let side = if offset.dot(plane_body_data.normal) < 0.0 {
-        -1.0
-    } else {
-        1.0
-    };
-    collision.normal = plane_body_data.normal * side;
-
+    collision.normal = b.normal;
     Some(collision)
 }
 
