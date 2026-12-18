@@ -4,7 +4,7 @@ use test_case::test_case;
 use crate::input;
 
 #[derive(Default)]
-struct GrabMouseCase {
+struct UpdateCursorOnMouseInputCase {
     cursor_options: bevy::window::CursorOptions,
     press_mouse: Option<MouseButton>,
     press_key: Option<KeyCode>,
@@ -13,7 +13,7 @@ struct GrabMouseCase {
 }
 
 #[test_case(
-    GrabMouseCase {
+    UpdateCursorOnMouseInputCase {
         cursor_options: bevy::window::CursorOptions {
             visible: true,
             grab_mode: bevy::window::CursorGrabMode::None,
@@ -26,7 +26,7 @@ struct GrabMouseCase {
     }
 )]
 #[test_case(
-    GrabMouseCase {
+    UpdateCursorOnMouseInputCase {
         cursor_options: bevy::window::CursorOptions {
             visible: false,
             grab_mode: bevy::window::CursorGrabMode::Locked,
@@ -38,9 +38,11 @@ struct GrabMouseCase {
         expected_visible: true
     }
 )]
-fn test_grab_mouse_alters_cursor_options_given_expected_input(case: GrabMouseCase) {
+fn test_update_cursor_on_mouse_input_alters_cursor_options_given_expected_input(
+    case: UpdateCursorOnMouseInputCase,
+) {
     let mut app = App::new();
-    app.add_systems(Update, input::systems::grab_mouse);
+    app.add_systems(Update, input::systems::update_cursor_on_mouse_input);
     let entity = app.world_mut().spawn(case.cursor_options).id();
     let mut keyboard_input = ButtonInput::<KeyCode>::default();
     if let Some(press_key) = case.press_key {

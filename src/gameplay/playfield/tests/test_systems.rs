@@ -4,6 +4,7 @@ use test_case::test_case;
 use crate::gameplay::{ball, playfield};
 use crate::physics;
 use crate::rendering;
+use crate::test_utils;
 
 #[derive(Debug)]
 struct TrackBallWithDepthLineCase {
@@ -37,9 +38,9 @@ fn run_tracking(app: &mut App, ball_z: f32) -> (Entity, Entity) {
     let ball_entity = app
         .world_mut()
         .spawn((
-            ball_modifiers.clone(),
+            ball_modifiers,
             Transform::from_translation(Vec3::Z * ball_z),
-            physics::components::BoundingSphere {
+            physics::components::SphereCollider {
                 radius: ball_modifiers.base_radius,
             },
         ))
@@ -115,31 +116,28 @@ fn handle_wall_collision_system(case: WallCollisionHandlerCase) {
     app.add_systems(Update, playfield::systems::handle_wall_collision);
     app.update();
 
-    assert_vec3_eq(
+    test_utils::assertions::assert_vec3_approx_eq(
         app.world()
             .get::<Transform>(ball_entity)
             .unwrap()
             .translation,
         case.expected_position,
-        "position",
     );
 
-    assert_vec3_eq(
+    test_utils::assertions::assert_vec3_approx_eq(
         app.world()
             .get::<physics::components::Velocity>(ball_entity)
             .unwrap()
             .0,
         case.expected_velocity,
-        "velocity",
     );
 
-    assert_vec2_eq(
+    test_utils::assertions::assert_vec2_approx_eq(
         app.world()
             .get::<physics::components::Curve>(ball_entity)
             .unwrap()
             .0,
         case.expected_curve,
-        "curve",
     );
 }
 
@@ -150,9 +148,9 @@ fn setup_wall_collision_case(app: &mut App, case: &WallCollisionHandlerCase) -> 
     let ball_entity = app
         .world_mut()
         .spawn((
-            modifiers.clone(),
+            modifiers,
             Transform::from_translation(case.position),
-            physics::components::BoundingSphere {
+            physics::components::SphereCollider {
                 radius: modifiers.base_radius,
             },
             physics::components::Velocity(case.velocity),
@@ -164,7 +162,7 @@ fn setup_wall_collision_case(app: &mut App, case: &WallCollisionHandlerCase) -> 
 
     let wall_entity = app
         .world_mut()
-        .spawn(physics::components::BoundingCuboid {
+        .spawn(physics::components::CuboidCollider {
             half_extents: Vec3::ONE,
         })
         .id();
@@ -178,30 +176,12 @@ fn setup_wall_collision_case(app: &mut App, case: &WallCollisionHandlerCase) -> 
         .write(physics::messages::CollisionMessage {
             a: ball_entity,
             b: wall_entity,
-            contact_point: case.position,
-            normal: Vec3::Z,
-            penetration: 0.1,
+            collision: physics::collision_detection::SweepCollision {
+                center_at_impact: case.position,
+                normal: Vec3::Z,
+                t: 0.1,
+            },
         });
 
     ball_entity
-}
-
-fn assert_vec3_eq(actual: Vec3, expected: Vec3, label: &str) {
-    assert!(
-        (actual - expected).length() < f32::EPSILON,
-        "{}: expected {:?}, got {:?}",
-        label,
-        expected,
-        actual
-    );
-}
-
-fn assert_vec2_eq(actual: Vec2, expected: Vec2, label: &str) {
-    assert!(
-        (actual - expected).length() < f32::EPSILON,
-        "{}: expected {:?}, got {:?}",
-        label,
-        expected,
-        actual
-    );
 }

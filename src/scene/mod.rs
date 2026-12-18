@@ -104,7 +104,7 @@ fn spawn_playfield(
     let playfield = gameplay::playfield::resources::Playfield {
         ball_distance_near_color: LinearRgba::new(0.25, 0.0, 0.0, 1.0),
         ball_distance_far_color: LinearRgba::new(0.0, 0.125, 0.125, 1.0),
-        brick_size: Vec3::new(4.0, 2.0, 0.25),
+        brick_size: Vec2::new(4.0, 2.0),
     };
     commands.insert_resource(playfield.clone());
     playfield
@@ -192,9 +192,10 @@ fn spawn_playfield_walls(
                     Mesh3d(meshes.add(Cuboid::new(size.x, size.y, size.z))),
                     MeshMaterial3d(material.clone()),
                     Transform::from_translation(translation),
-                    physics::components::BoundingCuboid {
+                    physics::components::CuboidCollider {
                         half_extents: size * 0.5,
                     },
+                    physics::components::StaticBody,
                 ))
                 .id();
 
@@ -242,24 +243,21 @@ fn spawn_paddle(
     materials: &mut ResMut<Assets<StandardMaterial>>,
     playfield_half_size: Vec3,
 ) -> Entity {
-    let paddle_half_size = Vec3::new(1.5, 1.0, 0.1);
-    let bounds = physics::components::BoundingCuboid {
+    let paddle_half_size = Vec2::new(1.5, 1.0);
+    let collider = physics::components::PlaneCollider {
         half_extents: paddle_half_size,
+        normal: -Vec3::Z,
     };
     let healthy_color = LinearRgba::rgb(0.0, 0.2, 0.1);
     let critical_color = LinearRgba::rgb(0.5, 0.2, 0.1);
     let paddle_decal_thickness = 0.05;
     let paddle_decal_geometry = mesh_generation::Geometry::default()
         .merge(
-            &mesh_generation::outline_geometry(paddle_half_size.truncate(), paddle_decal_thickness),
+            &mesh_generation::outline_geometry(paddle_half_size, paddle_decal_thickness),
             Mat4::IDENTITY,
         )
         .merge(
-            &mesh_generation::reticle_geometry(
-                paddle_half_size.truncate(),
-                paddle_decal_thickness,
-                0.5,
-            ),
+            &mesh_generation::reticle_geometry(paddle_half_size, paddle_decal_thickness, 0.5),
             Mat4::IDENTITY,
         )
         .merge(
@@ -272,7 +270,11 @@ fn spawn_paddle(
         .spawn((
             gameplay::paddle::components::Paddle,
             Name::new("Player Paddle"),
-            bounds.clone(),
+            (
+                collider,
+                physics::components::Velocity(Vec3::ZERO),
+                physics::components::KinematicBody,
+            ),
             gameplay::paddle::components::PaddleMotionRecord::default(),
             gameplay::paddle::components::PaddleImpactModifiers::starting(),
             Transform::from_xyz(0.0, 0.0, playfield_half_size.z - 2.0),
@@ -288,13 +290,16 @@ fn spawn_paddle(
                 color_type: health::components::HealthColorType::Emissive,
             },
             gameplay::player::components::Player {},
-            health::components::Health { max: 3, current: 3 },
+            health::components::Health {
+                max: 10,
+                current: 10,
+            },
             DespawnOnExit(states::GameState::Gameplay),
             children![(
                 Mesh3d(meshes.add(Plane3d::new(
                     // Point towards camera view so player can see it
-                    Vec3::new(0.0, 0.0, 1.0),
-                    bounds.half_extents.truncate(),
+                    -collider.normal,
+                    collider.half_extents,
                 ))),
                 MeshMaterial3d(materials.add(StandardMaterial {
                     base_color: Color::from(LinearRgba::new(0.0, 0.0, 0.0, 0.85)),
@@ -322,13 +327,14 @@ fn spawn_ball(
         ..default()
     });
     commands.spawn((
-        ball_modifiers.clone(),
+        ball_modifiers,
         Name::new("Ball"),
         physics::components::Curve::default(),
         physics::components::Velocity(ball_modifiers.base_velocity),
-        physics::components::BoundingSphere {
+        physics::components::SphereCollider {
             radius: ball_modifiers.base_radius,
         },
+        physics::components::DynamicBody,
         Transform::default(),
         GlobalTransform::default(),
         Mesh3d(meshes.add(Sphere::new(ball_modifiers.base_radius))),

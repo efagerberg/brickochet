@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
+pub mod collision_detection;
 pub mod components;
-pub mod math;
 pub mod messages;
 pub mod systems;
 
@@ -11,9 +11,9 @@ mod tests;
 #[derive(SystemSet, Debug, Hash, PartialEq, Eq, Clone)]
 pub enum PhysicsSet {
     ComputeForces,
-    ApplyForces,
     DetectCollisions,
     ResolveCollisions,
+    Integrate,
 }
 
 pub fn plugin(app: &mut App) {
@@ -22,19 +22,18 @@ pub fn plugin(app: &mut App) {
             FixedUpdate,
             (
                 PhysicsSet::ComputeForces,
-                PhysicsSet::ApplyForces.after(PhysicsSet::ComputeForces),
-                PhysicsSet::DetectCollisions.after(PhysicsSet::ApplyForces),
+                PhysicsSet::DetectCollisions.after(PhysicsSet::ComputeForces),
                 PhysicsSet::ResolveCollisions.after(PhysicsSet::DetectCollisions),
+                PhysicsSet::Integrate.after(PhysicsSet::ResolveCollisions),
             ),
         )
         .add_systems(
             FixedUpdate,
             (
                 systems::add_curve_velocity.in_set(PhysicsSet::ComputeForces),
-                (systems::apply_velocity, systems::apply_curve_spin)
-                    .in_set(PhysicsSet::ApplyForces),
                 systems::detect_collisions.in_set(PhysicsSet::DetectCollisions),
-                systems::resolve_sphere_aabb_collision.in_set(PhysicsSet::ResolveCollisions),
+                systems::resolve_collisions.in_set(PhysicsSet::ResolveCollisions),
+                (systems::apply_velocity, systems::apply_curve_spin).in_set(PhysicsSet::Integrate),
             ),
         );
 }

@@ -45,7 +45,7 @@ pub struct BrickAsset {
     pub ricochet_effect: Option<RicochetEffectDef>,
 }
 
-#[derive(Clone, serde::Deserialize)]
+#[derive(Copy, Clone, serde::Deserialize)]
 pub enum EffectDriver {
     Time { duration_seconds: f32 },
     DistanceToPlayer,

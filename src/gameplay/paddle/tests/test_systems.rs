@@ -8,45 +8,40 @@ const SENSITIVITY: f32 = 0.025;
 const PLAYFIELD_HALF: f32 = 5.0;
 const PADDLE_HALF: f32 = 1.0;
 
-fn base_app(cursor_visible: bool) -> App {
+fn base_app(cursor_visible: bool, has_enemy_goal: bool) -> App {
     let mut app = App::new();
     app.add_message::<bevy::input::mouse::MouseMotion>();
 
-    app.world_mut().spawn((
-        playfield::components::Goal::Enemy,
-        physics::components::BoundingCuboid {
-            half_extents: Vec3::new(PLAYFIELD_HALF, PLAYFIELD_HALF, 0.5),
-        },
-        bevy::window::CursorOptions {
-            visible: cursor_visible,
-            ..default()
-        },
-    ));
+    app.world_mut().spawn(bevy::window::CursorOptions {
+        visible: cursor_visible,
+        ..default()
+    });
+    if has_enemy_goal {
+        app.world_mut().spawn((
+            playfield::components::Goal::Enemy,
+            physics::components::CuboidCollider {
+                half_extents: Vec3::new(PLAYFIELD_HALF, PLAYFIELD_HALF, 0.5),
+            },
+        ));
+    }
     app
 }
 
+#[derive(Default)]
 struct PaddleMouseControlCase {
     starting_position: Vec3,
     motion_deltas: Vec<Vec2>,
     cursor_visible: bool,
-    expected_position: Vec3,
-}
-impl Default for PaddleMouseControlCase {
-    fn default() -> Self {
-        PaddleMouseControlCase {
-            starting_position: Vec3::ZERO,
-            motion_deltas: vec![],
-            cursor_visible: false,
-            expected_position: Vec3::ZERO,
-        }
-    }
+    has_enemy_goal: bool,
+    expected_velocity: Vec3,
 }
 
 #[test_case(
     PaddleMouseControlCase {
         starting_position: Vec3::ZERO,
         motion_deltas: vec![],
-        expected_position: Vec3::ZERO,
+        has_enemy_goal: true,
+        expected_velocity: Vec3::ZERO,
         ..default()
     }
     ; "no mouse movement"
@@ -55,7 +50,8 @@ impl Default for PaddleMouseControlCase {
     PaddleMouseControlCase {
         starting_position: Vec3::ZERO,
         motion_deltas: vec![Vec2::new(10.0, 0.0)],
-        expected_position: Vec3::new(10.0 * SENSITIVITY, 0.0, 0.0),
+        has_enemy_goal: true,
+        expected_velocity: Vec3::new(10.0 * SENSITIVITY, 0.0, 0.0),
         ..default()
     }
     ; "positive x movement"
@@ -64,8 +60,9 @@ impl Default for PaddleMouseControlCase {
     PaddleMouseControlCase {
         starting_position: Vec3::ZERO,
         motion_deltas: vec![Vec2::new(10.0, 0.0)],
+        has_enemy_goal: true,
         cursor_visible: true,
-        expected_position: Vec3::ZERO
+        expected_velocity: Vec3::ZERO
     }
     ; "visible cursor stops movement"
 )]
@@ -73,7 +70,8 @@ impl Default for PaddleMouseControlCase {
     PaddleMouseControlCase {
         starting_position: Vec3::ZERO,
         motion_deltas: vec![Vec2::new(-10.0, 0.0)],
-        expected_position: Vec3::new(-10.0 * SENSITIVITY, 0.0, 0.0),
+        has_enemy_goal: true,
+        expected_velocity: Vec3::new(-10.0 * SENSITIVITY, 0.0, 0.0),
         ..default()
     }
     ; "negative x movement"
@@ -82,7 +80,8 @@ impl Default for PaddleMouseControlCase {
     PaddleMouseControlCase {
         starting_position: Vec3::ZERO,
         motion_deltas: vec![Vec2::new(0.0, 10.0)],
-        expected_position: Vec3::new(0.0, -10.0 * SENSITIVITY, 0.0),
+        has_enemy_goal: true,
+        expected_velocity: Vec3::new(0.0, -10.0 * SENSITIVITY, 0.0),
         ..default()
     }
     ; "positive y inverted"
@@ -91,7 +90,8 @@ impl Default for PaddleMouseControlCase {
     PaddleMouseControlCase {
         starting_position: Vec3::ZERO,
         motion_deltas: vec![Vec2::new(10_000.0, 10_000.0)],
-        expected_position: Vec3::new(
+        has_enemy_goal: true,
+        expected_velocity: Vec3::new(
             PLAYFIELD_HALF - PADDLE_HALF,
             -(PLAYFIELD_HALF - PADDLE_HALF),
             0.0,
@@ -100,17 +100,32 @@ impl Default for PaddleMouseControlCase {
     }
     ; "clamps both axes"
 )]
+#[test_case(
+    PaddleMouseControlCase {
+        starting_position: Vec3::ZERO,
+        motion_deltas: vec![Vec2::new(100_000.0, 100_000.0)],
+        has_enemy_goal: false,
+        expected_velocity: Vec3::new(SENSITIVITY * 100_000.0, -SENSITIVITY * 100_000.0, 0.0),
+        ..default()
+    }
+    ; "no clamping when there is no enemy goal"
+)]
 fn test_paddle_mouse_control(case: PaddleMouseControlCase) {
-    let mut app = base_app(case.cursor_visible);
+    let mut app = base_app(case.cursor_visible, case.has_enemy_goal);
     app.add_systems(Update, paddle::systems::paddle_mouse_control);
+    let mut time: Time = Time::default();
+    time.advance_by(std::time::Duration::from_secs_f32(1.0));
+    app.insert_resource(time);
 
     let paddle_entity = app
         .world_mut()
         .spawn((
             paddle::components::Paddle,
-            physics::components::BoundingCuboid {
-                half_extents: Vec3::new(PADDLE_HALF, PADDLE_HALF, 0.5),
+            physics::components::PlaneCollider {
+                normal: Vec3::ZERO,
+                half_extents: Vec2::new(PADDLE_HALF, PADDLE_HALF),
             },
+            physics::components::Velocity(Vec3::ZERO),
             Transform {
                 translation: case.starting_position,
                 ..default()
@@ -127,8 +142,11 @@ fn test_paddle_mouse_control(case: PaddleMouseControlCase) {
 
     app.update();
 
-    let transform = app.world().get::<Transform>(paddle_entity).unwrap();
-    assert_eq!(transform.translation, case.expected_position);
+    let velocity = app
+        .world()
+        .get::<physics::components::Velocity>(paddle_entity)
+        .unwrap();
+    assert_eq!(velocity.0, case.expected_velocity);
 }
 
 enum PaddleImpactModifierSetupScenario {
@@ -209,7 +227,7 @@ fn test_apply_paddle_impact_modifiers(case: ApplyPaddleImpactModifierCase) {
         .world_mut()
         .spawn((
             physics::components::Velocity(case.initial_velocity),
-            physics::components::BoundingSphere::default(),
+            physics::components::SphereCollider::default(),
         ))
         .id();
 
@@ -231,9 +249,11 @@ fn test_apply_paddle_impact_modifiers(case: ApplyPaddleImpactModifierCase) {
                 .write(physics::messages::CollisionMessage {
                     a: sphere_entity,
                     b: paddle_entity,
-                    normal: Vec3::default(),
-                    contact_point: Vec3::default(),
-                    penetration: 0.0,
+                    collision: physics::collision_detection::SweepCollision {
+                        normal: Vec3::default(),
+                        center_at_impact: Vec3::default(),
+                        t: 0.0,
+                    },
                 });
         }
         PaddleImpactModifierSetupScenario::NoCollision => (),
@@ -245,9 +265,11 @@ fn test_apply_paddle_impact_modifiers(case: ApplyPaddleImpactModifierCase) {
                 .write(physics::messages::CollisionMessage {
                     a: non_sphere,
                     b: non_paddle,
-                    normal: Vec3::default(),
-                    contact_point: Vec3::default(),
-                    penetration: 0.0,
+                    collision: physics::collision_detection::SweepCollision {
+                        normal: Vec3::default(),
+                        center_at_impact: Vec3::default(),
+                        t: 0.0,
+                    },
                 });
         }
     }
@@ -321,9 +343,11 @@ fn test_initialize_paddle_motion(case: InitializePaddleMotionCase) {
         .write(physics::messages::CollisionMessage {
             a: sphere_entity,
             b: paddle_entity,
-            normal: Vec3::default(),
-            contact_point: Vec3::default(),
-            penetration: 0.0,
+            collision: physics::collision_detection::SweepCollision {
+                normal: Vec3::default(),
+                center_at_impact: Vec3::default(),
+                t: 0.0,
+            },
         });
 
     app.update();
@@ -393,9 +417,7 @@ fn test_finalize_paddle_motion(case: FinalizePaddleMotionCase) {
     });
 
     app.add_systems(Update, paddle::systems::finalize_paddle_motion);
-
-    let mut time: Time = Time::default();
-    app.insert_resource(time.clone());
+    app.insert_resource(Time::<()>::default());
 
     let entity = app
         .world_mut()
@@ -414,9 +436,9 @@ fn test_finalize_paddle_motion(case: FinalizePaddleMotionCase) {
         ))
         .id();
 
-    time.advance_by(std::time::Duration::from_secs_f32(case.advance_time));
-    *app.world_mut().resource_mut::<Time>() = time;
-
+    app.world_mut()
+        .resource_mut::<Time>()
+        .advance_by(std::time::Duration::from_secs_f32(case.advance_time));
     app.update();
 
     let record = app
