@@ -1,9 +1,20 @@
 use bevy::prelude::*;
 
-use crate::audio;
-use crate::gameplay::{brick, playfield};
-use crate::{health, level, physics, states};
-use rand::seq::SliceRandom;
+use crate::{
+    audio,
+    gameplay::{brick, playfield},
+    health, level, physics, states,
+};
+
+pub fn setup_level(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    level_assets: Res<Assets<level::assets::LevelAsset>>,
+) {
+    commands.insert_resource(level::resources::CurrentLevel(
+        asset_server.load("levels/tutorial.level.ron"),
+    ));
+}
 
 pub fn spawn_bricks(
     mut commands: Commands,
@@ -15,65 +26,99 @@ pub fn spawn_bricks(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     asset_server: Res<AssetServer>,
-    brick_assets: ResMut<Assets<brick::assets::BrickAsset>>,
-    level_assets: Res<Assets<level::assets::LevelDef>>,
-    level_catalog: Res<level::resources::LevelCatalog>,
-    current_level_catalog_index: Res<level::resources::CurrentLevelCatalogIndex>,
-    playfield: Res<level::resources::Playfield>,
+    brick_assets: Res<Assets<brick::assets::BrickAsset>>,
+    level_assets: Res<Assets<level::assets::LevelAsset>>,
+    current_level: Res<level::resources::CurrentLevel>,
 ) {
-    let Some(def) = level_assets.get(&level_catalog.0[current_level_catalog_index.0]) else {
+    let Some(level_asset) = level_assets.get(&current_level.0) else {
+        warn!("No level definition found");
         return;
     };
 
-    let (_, enemy_goal_transform, enemy_goal_collider) = goal_query
+    let (_, goal_transform, goal_collider) = goal_query
         .iter()
-        .find(|(goal, _transform, _cuboid)| **goal == playfield::components::Goal::Enemy)
-        .expect("Missing enemy goal, cannot spawn brick wall");
+        .find(|(goal, _, _)| **goal == playfield::components::Goal::Enemy)
+        .expect("Missing enemy goal, cannot spawn bricks");
 
-    // Dimensions of the wall
-    let wall_width = enemy_goal_collider.half_extents.x * 2.0;
-    let wall_height = enemy_goal_collider.half_extents.y * 2.0;
-    let wall_depth = enemy_goal_collider.half_extents.z * 2.0;
+    // Level positions are relative to the center of the enemy goal,
+    // pushed in front of it.
+    let wall_depth = goal_collider.half_extents.z * 2.0;
+    let origin = goal_transform.translation + Vec3::new(0.0, 0.0, wall_depth + 0.1);
 
-    // Brick size (uniform)
-    let brick_size = playfield.brick_size;
+    // Lazy: nothing is computed until the loop below pulls from it.
+    // Every path ends in the same iterator type, so no Vec/Either/Box is needed.
+    let raw_brick_placements = level_asset.brick_layouts.iter().flat_map(|layout| {
+        // (bricks pattern, first center, size, count, bricks per row, column step, row step)
+        let (bricks, first, size, count, columns, step_x, step_y) = match layout {
+            level::assets::BrickLayout::Manual(p) => (
+                std::slice::from_ref(&p.brick),
+                p.position,
+                p.size,
+                1,
+                1,
+                Vec3::ZERO,
+                Vec3::ZERO,
+            ),
+            level::assets::BrickLayout::Sequence(sequence) => {
+                let size = sequence.size;
+                let (count, columns, step_x, step_y) = match &sequence.arrangement {
+                    level::assets::BrickArrangement::Axis {
+                        direction,
+                        count,
+                        gap,
+                    } => {
+                        let c = *count as usize;
+                        (c, c, *direction * (size + Vec3::splat(*gap)), Vec3::ZERO)
+                    }
+                    level::assets::BrickArrangement::Grid { width, height, gap } => (
+                        *width as usize * *height as usize,
+                        *width as usize,
+                        Vec3::new(size.x + gap.x, 0.0, 0.0),
+                        Vec3::new(0.0, size.y + gap.y, 0.0),
+                    ),
+                };
+                (
+                    sequence.bricks.as_slice(),
+                    sequence.origin,
+                    size,
+                    count,
+                    columns,
+                    step_x,
+                    step_y,
+                )
+            }
+        };
 
-    // How many bricks fit
-    let bricks_x = (wall_width / brick_size.x).floor() as i32;
-    let bricks_y = (wall_height / brick_size.y).floor() as i32;
-    let total_bricks = bricks_x * bricks_y;
+        let n = bricks.len();
+        let count = if n == 0 || columns == 0 {
+            warn!("brick layout is empty or has no bricks");
+            0
+        } else {
+            count
+        };
 
-    // Total grid size
-    let total_width = bricks_x as f32 * brick_size.x;
-    let total_height = bricks_y as f32 * brick_size.y;
+        (0..count).map(move |i| level::assets::BrickPlacement {
+            brick: bricks[i % n].clone(),
+            position: first + step_x * (i % columns) as f32 + step_y * (i / columns) as f32,
+            size,
+        })
+    });
 
-    let brick_handles: Vec<&brick::assets::BrickAsset> = brick_assets.iter().map(|x| x.1).collect();
+    for placement in raw_brick_placements {
+        let handle: Handle<brick::assets::BrickAsset> = asset_server.load(&placement.brick);
+        let Some(asset) = brick_assets.get(&handle) else {
+            error!("missing brick asset: {}", placement.brick);
+            continue;
+        };
 
-    let mut rng = rand::rng();
-    let mut brick_order: Vec<usize> = (0..total_bricks as usize)
-        .map(|i| i % brick_handles.len())
-        .collect();
-    brick_order.shuffle(&mut rng);
-
-    for (index, asset_index) in (0..total_bricks).zip(brick_order.iter()) {
-        let x = index % bricks_x;
-        let y = index / bricks_x;
-
-        let pos = Vec3::new(
-            enemy_goal_transform.translation.x - total_width * 0.5 + x as f32 * brick_size.x,
-            enemy_goal_transform.translation.y - total_height * 0.5 + y as f32 * brick_size.y,
-            enemy_goal_transform.translation.z + wall_depth + 0.1,
-        );
-
-        let brick_asset = brick_handles[*asset_index];
         spawn_brick(
             &mut commands,
             &mut meshes,
             &mut materials,
             &asset_server,
-            pos,
-            brick_size,
-            brick_asset.clone(),
+            origin + placement.position,
+            placement.size.truncate(),
+            asset.clone(),
         );
     }
 }
@@ -87,7 +132,6 @@ fn spawn_brick(
     size: Vec2,
     brick_asset: brick::assets::BrickAsset,
 ) {
-    // Outer black border (slightly larger)
     let border_padding = 0.25;
 
     let collider = physics::components::PlaneCollider {
@@ -98,11 +142,9 @@ fn spawn_brick(
     let healthy_color = LinearRgba::rgb(0.0, 1.0, 0.0);
     let critical_color = LinearRgba::rgb(1.0, 0.0, 0.0);
 
-    let sfx_with_handle = brick_asset.collision_sfx.and_then(|sfx| {
-        asset_server
-            .get_handle::<AudioSource>(&sfx.path)
-            .map(|h| (h, sfx.volume))
-    });
+    let sfx_with_handle = brick_asset
+        .collision_sfx
+        .map(|sfx| (asset_server.load::<AudioSource>(&sfx.path), sfx.volume));
 
     let brick_entity = commands
         .spawn((
@@ -110,11 +152,7 @@ fn spawn_brick(
             brick::components::Brick,
             collider,
             physics::components::StaticBody,
-            Transform::from_translation(Vec3::new(
-                position.x + collider.half_extents.x,
-                position.y + collider.half_extents.y,
-                position.z,
-            )),
+            Transform::from_translation(position), // already the center
             GlobalTransform::default(),
             Mesh3d(meshes.add(Plane3d::new(
                 collider.normal,
@@ -141,7 +179,7 @@ fn spawn_brick(
         ))
         .id();
 
-    if let Some((handle, volume)) = sfx_with_handle.clone() {
+    if let Some((handle, volume)) = sfx_with_handle {
         commands
             .entity(brick_entity)
             .insert(audio::components::CollisionSFX { handle, volume });

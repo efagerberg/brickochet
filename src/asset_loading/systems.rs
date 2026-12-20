@@ -1,5 +1,6 @@
-use crate::{asset_loading, states};
 use bevy::prelude::*;
+
+use crate::{asset_loading, states};
 
 pub fn load_assets(mut commands: Commands, asset_server: Res<AssetServer>) {
     let folders = ["bricks/", "audio/", "textures/", "levels/"]

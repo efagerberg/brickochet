@@ -1,8 +1,10 @@
 use bevy::prelude::*;
 use test_case::test_case;
 
-use crate::gameplay::{ball, paddle, playfield};
-use crate::physics;
+use crate::{
+    gameplay::{ball, paddle, playfield},
+    physics,
+};
 
 const SENSITIVITY: f32 = 0.025;
 const PLAYFIELD_HALF: f32 = 5.0;

@@ -1,8 +1,7 @@
 use bevy::prelude::*;
+use test_case::test_case;
 
 use crate::{scene::mesh_generation, test_utils};
-
-use test_case::test_case;
 
 #[derive(Default)]
 struct GeometryMergeCase {

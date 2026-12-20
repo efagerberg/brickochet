@@ -1,5 +1,6 @@
-use crate::physics;
 use bevy::{ecs::entity, prelude::*};
+
+use crate::physics;
 
 /// Minimum gap enforced between a sphere and a surface it just collided
 /// with, applied along the collision normal after resolving contact.

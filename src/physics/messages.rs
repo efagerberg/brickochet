@@ -1,5 +1,6 @@
-use crate::physics::collision_detection;
 use bevy::prelude::*;
+
+use crate::physics::collision_detection;
 
 #[derive(Message, Debug, PartialEq, Copy, Clone)]
 pub struct CollisionMessage {

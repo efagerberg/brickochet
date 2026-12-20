@@ -1,7 +1,7 @@
 use bevy::prelude::*;
+use test_case::test_case;
 
 use crate::gameplay::brick::key_frames;
-use test_case::test_case;
 
 struct SampleKeyFramesCase<T> {
     key_frames: Vec<key_frames::KeyFrame<T>>,

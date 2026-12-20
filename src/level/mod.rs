@@ -12,6 +12,9 @@ mod tests;
 pub fn plugin(app: &mut App) {
     app.add_systems(
         OnEnter(states::GameState::Gameplay),
-        systems::spawn_bricks.before(gameplay::GameplaySet::Initialize),
+        (systems::setup_level, systems::spawn_bricks)
+            .chain()
+            .in_set(gameplay::GameplaySet::Initialize)
+            .run_if(in_state(states::GameState::Gameplay)),
     );
 }

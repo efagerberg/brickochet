@@ -1,10 +1,9 @@
 use bevy::prelude::*;
 
-use crate::gameplay::paddle;
-use crate::gameplay::player;
-use crate::gameplay::playfield;
-use crate::physics;
-use crate::rendering;
+use crate::{
+    gameplay::{paddle, player, playfield},
+    physics, rendering,
+};
 
 pub fn ball_to_paddle_distance_glow(
     ball_query: Single<(Entity, &Transform), With<physics::components::SphereCollider>>,

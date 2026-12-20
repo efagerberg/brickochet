@@ -1,6 +1,7 @@
-use crate::rendering;
 use bevy::prelude::*;
 use test_case::test_case;
+
+use crate::rendering;
 
 struct UpdateMaterialColorCase {
     messages: Vec<rendering::messages::MaterialColorsChangedMessage>,

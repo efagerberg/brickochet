@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use serde;
 
 #[derive(serde::Deserialize, bevy::asset::Asset, bevy::reflect::TypePath)]
-pub struct LevelDef {
+pub struct LevelAsset {
     pub brick_layouts: Vec<BrickLayout>,
 }
 
@@ -13,11 +13,11 @@ pub enum BrickLayout {
 }
 
 #[derive(serde::Deserialize, Debug)]
-pub enum BrickSpawnOrder {
-    /// Order of bricks specified, looping if the number of bricks > the number of
-    /// bricks specified
-    InOrder,
-    Random,
+pub struct BrickSequence {
+    pub bricks: Vec<String>,
+    pub origin: Vec3,
+    pub arrangement: BrickArrangement,
+    pub size: Vec3,
 }
 
 #[derive(serde::Deserialize, Debug)]
@@ -35,19 +35,7 @@ pub enum BrickArrangement {
     },
 }
 
-#[derive(serde::Deserialize, Debug)]
-pub struct BrickSequence {
-    pub bricks: Vec<String>,
-    pub spawn_order: BrickSpawnOrder,
-    pub origin: Vec3,
-    pub arrangement: BrickArrangement,
-    pub size: Vec3,
-    pub count: u8,
-    pub gap: f32,
-}
-
-/// One hand-placed brick.
-#[derive(serde::Deserialize, Debug)]
+#[derive(serde::Deserialize, Clone, Debug)]
 pub struct BrickPlacement {
     pub brick: String,
     pub position: Vec3,

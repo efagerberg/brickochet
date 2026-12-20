@@ -1,7 +1,9 @@
 use bevy::prelude::*;
 
-use crate::gameplay::{ball, brick, playfield};
-use crate::physics;
+use crate::{
+    gameplay::{ball, brick, playfield},
+    physics,
+};
 
 pub fn track_ball_with_depth_line(
     ball_query: Single<

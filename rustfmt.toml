@@ -1,0 +1,2 @@
+imports_granularity = "Crate"        # merge `use a::b; use a::c;` into `use a::{b, c};`
+group_imports = "StdExternalCrate"   # std, then external crates, then crate-local

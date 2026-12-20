@@ -1,9 +1,10 @@
 use bevy::{picking, prelude::*, ui, ui_widgets};
 use test_case::test_case;
 
-use crate::main_menu::{components, systems};
-use crate::states;
-use crate::test_utils;
+use crate::{
+    main_menu::{components, systems},
+    states, test_utils,
+};
 
 /// A test case for the button appearance system.
 #[derive(Debug)]

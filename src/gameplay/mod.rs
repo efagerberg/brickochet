@@ -15,12 +15,6 @@ pub enum GameplaySet {
 
 pub fn plugin(app: &mut App) {
     app.add_systems(
-        OnEnter(states::GameState::Gameplay),
-        brick::systems::spawn_brick_wall
-            .in_set(GameplaySet::Initialize)
-            .run_if(in_state(states::GameState::Gameplay)),
-    )
-    .add_systems(
         Update,
         (
             brick::systems::animate_light_fx,

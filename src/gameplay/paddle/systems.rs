@@ -1,7 +1,9 @@
 use bevy::prelude::*;
 
-use crate::gameplay::{ball, paddle, playfield};
-use crate::physics;
+use crate::{
+    gameplay::{ball, paddle, playfield},
+    physics,
+};
 
 pub fn paddle_mouse_control(
     mut mouse_motion_message_reader: MessageReader<bevy::input::mouse::MouseMotion>,

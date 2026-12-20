@@ -1,5 +1,4 @@
-use bevy::prelude::*;
-use bevy::window;
+use bevy::{prelude::*, window};
 use bevy_common_assets::ron;
 use bevy_inspector_egui::bevy_egui;
 
@@ -38,6 +37,7 @@ fn main() -> Result<(), BevyError> {
             .set(AssetPlugin::default()),
         bevy_egui::EguiPlugin::default(),
         ron::RonAssetPlugin::<brick::assets::BrickAsset>::new(&["brick.ron"]),
+        ron::RonAssetPlugin::<level::assets::LevelAsset>::new(&["level.ron"]),
         bevy_framepace::FramepacePlugin,
     ))
     .add_plugins((

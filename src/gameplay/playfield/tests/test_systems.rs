@@ -1,10 +1,10 @@
 use bevy::prelude::*;
 use test_case::test_case;
 
-use crate::gameplay::{ball, playfield};
-use crate::physics;
-use crate::rendering;
-use crate::test_utils;
+use crate::{
+    gameplay::{ball, playfield},
+    physics, rendering, test_utils,
+};
 
 #[derive(Debug)]
 struct TrackBallWithDepthLineCase {

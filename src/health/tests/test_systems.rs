@@ -1,8 +1,10 @@
 use bevy::prelude::*;
 use test_case::test_case;
 
-use crate::health::{components, messages, systems};
-use crate::{physics, rendering, test_utils};
+use crate::{
+    health::{components, messages, systems},
+    physics, rendering, test_utils,
+};
 
 fn create_health_change_app() -> App {
     let mut app = App::new();
