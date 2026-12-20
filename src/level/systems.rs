@@ -1,4 +1,4 @@
-use bevy::prelude::*;
+use bevy::{ecs::system, prelude::*};
 
 use crate::{
     audio,
@@ -9,11 +9,18 @@ use crate::{
 pub fn setup_level(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
-    level_assets: Res<Assets<level::assets::LevelAsset>>,
+    _level_assets: Res<Assets<level::assets::LevelAsset>>,
 ) {
     commands.insert_resource(level::resources::CurrentLevel(
         asset_server.load("levels/tutorial.level.ron"),
     ));
+}
+
+#[derive(system::SystemParam)]
+pub struct LevelData<'w> {
+    brick_assets: Res<'w, Assets<brick::assets::BrickAsset>>,
+    level_assets: Res<'w, Assets<level::assets::LevelAsset>>,
+    current_level: Res<'w, level::resources::CurrentLevel>,
 }
 
 pub fn spawn_bricks(
@@ -26,11 +33,9 @@ pub fn spawn_bricks(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     asset_server: Res<AssetServer>,
-    brick_assets: Res<Assets<brick::assets::BrickAsset>>,
-    level_assets: Res<Assets<level::assets::LevelAsset>>,
-    current_level: Res<level::resources::CurrentLevel>,
+    level_data: LevelData,
 ) {
-    let Some(level_asset) = level_assets.get(&current_level.0) else {
+    let Some(level_asset) = level_data.level_assets.get(&level_data.current_level.0) else {
         warn!("No level definition found");
         return;
     };
@@ -106,7 +111,7 @@ pub fn spawn_bricks(
 
     for placement in raw_brick_placements {
         let handle: Handle<brick::assets::BrickAsset> = asset_server.load(&placement.brick);
-        let Some(asset) = brick_assets.get(&handle) else {
+        let Some(asset) = level_data.brick_assets.get(&handle) else {
             error!("missing brick asset: {}", placement.brick);
             continue;
         };
@@ -136,7 +141,7 @@ fn spawn_brick(
 
     let collider = physics::components::PlaneCollider {
         normal: Vec3::Z,
-        half_extents: Vec2::new(size.x * 0.5, size.y * 0.5),
+        half_extents: size * 0.5,
     };
 
     let healthy_color = LinearRgba::rgb(0.0, 1.0, 0.0);
