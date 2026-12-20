@@ -13,7 +13,6 @@ mod level;
 mod main_menu;
 mod physics;
 mod rendering;
-mod scene;
 mod states;
 
 #[cfg(test)]
@@ -50,7 +49,6 @@ fn main() -> Result<(), BevyError> {
         main_menu::plugin,
         physics::plugin,
         rendering::plugin,
-        scene::plugin,
         states::plugin,
     ))
     .add_systems(Startup, setup_egui_settings)
