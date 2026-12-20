@@ -10,6 +10,7 @@ mod audio;
 mod gameplay;
 mod health;
 mod input;
+mod level;
 mod main_menu;
 mod physics;
 mod rendering;
@@ -40,16 +41,17 @@ fn main() -> Result<(), BevyError> {
         bevy_framepace::FramepacePlugin,
     ))
     .add_plugins((
-        audio::plugin,
-        states::plugin,
         asset_loading::plugin,
-        scene::plugin,
+        audio::plugin,
         gameplay::plugin,
+        health::plugin,
+        input::plugin,
+        level::plugin,
+        main_menu::plugin,
         physics::plugin,
         rendering::plugin,
-        health::plugin,
-        main_menu::plugin,
-        input::plugin,
+        scene::plugin,
+        states::plugin,
     ))
     .add_systems(Startup, setup_egui_settings)
     .register_type::<physics::components::CuboidCollider>()
