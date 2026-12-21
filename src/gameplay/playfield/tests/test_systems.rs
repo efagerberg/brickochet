@@ -3,7 +3,7 @@ use test_case::test_case;
 
 use crate::{
     gameplay::{ball, playfield},
-    physics, rendering, test_utils,
+    physics, rendering, utils,
 };
 
 #[derive(Debug)]
@@ -62,11 +62,16 @@ fn run_tracking(app: &mut App, ball_z: f32) -> (Entity, Entity) {
     (ball_entity, line_entity)
 }
 
+enum CollidingWallType {
+    Player,
+    Enemy,
+}
+
 struct WallCollisionHandlerCase {
     position: Vec3,
     velocity: Vec3,
     curve: Vec2,
-    colliding_goal: Option<playfield::components::Goal>,
+    colliding_wall_type: Option<CollidingWallType>,
     expected_position: Vec3,
     expected_velocity: Vec3,
     expected_curve: Vec2,
@@ -77,7 +82,7 @@ struct WallCollisionHandlerCase {
         position: Vec3::new(0.0, 0.0, -1.0),
         velocity: -Vec3::Z,
         curve: Vec2::Y,
-        colliding_goal: Some(playfield::components::Goal::Enemy),
+        colliding_wall_type: Some(CollidingWallType::Enemy),
         expected_position: Vec3::new(0.0, 0.0, -1.0),
         expected_velocity: -Vec3::Z,
         expected_curve: Vec2::ZERO,
@@ -89,7 +94,7 @@ struct WallCollisionHandlerCase {
         position: Vec3::new(0.0, 0.0, 1.0),
         velocity: Vec3::Z,
         curve: -Vec2::Y,
-        colliding_goal: Some(playfield::components::Goal::Player),
+        colliding_wall_type: Some(CollidingWallType::Player),
         expected_position: Vec3::ZERO,
         expected_velocity: Vec3::Z,
         expected_curve: Vec2::ZERO,
@@ -101,7 +106,7 @@ struct WallCollisionHandlerCase {
         position: Vec3::ZERO,
         velocity: Vec3::new(0.5, -0.5, 1.0),
         curve: Vec2::X,
-        colliding_goal: None,
+        colliding_wall_type: None,
         expected_position: Vec3::ZERO,
         expected_velocity: Vec3::new(0.5, -0.5, 1.0),
         expected_curve: Vec2::X,
@@ -116,7 +121,7 @@ fn handle_wall_collision_system(case: WallCollisionHandlerCase) {
     app.add_systems(Update, playfield::systems::handle_wall_collision);
     app.update();
 
-    test_utils::assertions::assert_vec3_approx_eq(
+    utils::tests::assertions::assert_vec3_approx_eq(
         app.world()
             .get::<Transform>(ball_entity)
             .unwrap()
@@ -124,7 +129,7 @@ fn handle_wall_collision_system(case: WallCollisionHandlerCase) {
         case.expected_position,
     );
 
-    test_utils::assertions::assert_vec3_approx_eq(
+    utils::tests::assertions::assert_vec3_approx_eq(
         app.world()
             .get::<physics::components::Velocity>(ball_entity)
             .unwrap()
@@ -132,7 +137,7 @@ fn handle_wall_collision_system(case: WallCollisionHandlerCase) {
         case.expected_velocity,
     );
 
-    test_utils::assertions::assert_vec2_approx_eq(
+    utils::tests::assertions::assert_vec2_approx_eq(
         app.world()
             .get::<physics::components::Curve>(ball_entity)
             .unwrap()
@@ -167,8 +172,18 @@ fn setup_wall_collision_case(app: &mut App, case: &WallCollisionHandlerCase) -> 
         })
         .id();
 
-    if let Some(goal) = case.colliding_goal {
-        app.world_mut().entity_mut(wall_entity).insert(goal);
+    match case.colliding_wall_type {
+        Some(CollidingWallType::Player) => {
+            app.world_mut()
+                .entity_mut(wall_entity)
+                .insert(playfield::components::PlayerGoal);
+        }
+        Some(CollidingWallType::Enemy) => {
+            app.world_mut()
+                .entity_mut(wall_entity)
+                .insert(playfield::components::EnemyGoal);
+        }
+        None => (),
     }
 
     app.world_mut()

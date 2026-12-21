@@ -14,9 +14,7 @@ mod main_menu;
 mod physics;
 mod rendering;
 mod states;
-
-#[cfg(test)]
-mod test_utils;
+mod utils;
 
 fn main() -> Result<(), BevyError> {
     let mut app = App::new();

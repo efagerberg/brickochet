@@ -3,7 +3,7 @@ use test_case::test_case;
 
 use crate::{
     health::{components, messages, systems},
-    physics, rendering, test_utils,
+    physics, rendering, utils,
 };
 
 fn create_health_change_app() -> App {
@@ -65,7 +65,7 @@ fn test_health_change(case: HealthChangedCase) {
     } else {
         vec![]
     };
-    test_utils::assertions::assert_messages(&app, &expected);
+    utils::tests::assertions::assert_messages(&app, &expected);
 }
 
 #[test]
@@ -178,7 +178,7 @@ fn test_update_health_color(case: UpdateHealthColorCase) {
             emissive: case.expected_emissive,
         });
     }
-    test_utils::assertions::assert_messages(&app, &expected);
+    utils::tests::assertions::assert_messages(&app, &expected);
 }
 
 enum Target {
@@ -269,5 +269,5 @@ fn test_handle_collision(case: HandleCollisionCase) {
         })
         .collect();
 
-    test_utils::assertions::assert_messages(&app, &expected);
+    utils::tests::assertions::assert_messages(&app, &expected);
 }

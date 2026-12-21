@@ -3,7 +3,7 @@ use test_case::test_case;
 
 use crate::{
     main_menu::{components, systems},
-    states, test_utils,
+    states, utils,
 };
 
 /// A test case for the button appearance system.
@@ -176,5 +176,5 @@ fn test_menu_action(case: MenuActionTestCase) {
     assert_eq!(*menu_state, case.expected_menu_state);
 
     let expected_message_count = usize::from(case.should_exit);
-    test_utils::assertions::assert_message_count::<AppExit>(&app, expected_message_count);
+    utils::tests::assertions::assert_message_count::<AppExit>(&app, expected_message_count);
 }

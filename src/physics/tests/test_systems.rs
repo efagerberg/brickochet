@@ -1,7 +1,7 @@
 use bevy::{ecs::entity, prelude::*};
 use test_case::test_case;
 
-use crate::{physics, test_utils};
+use crate::{physics, utils};
 
 #[derive(Default)]
 struct ApplyVelocityCase {
@@ -94,7 +94,10 @@ fn test_apply_velocity_moves_transform(case: ApplyVelocityCase) {
     app.update();
 
     let transform = app.world().get::<Transform>(entity).unwrap();
-    test_utils::assertions::assert_vec3_approx_eq(transform.translation, case.expected_translation);
+    utils::tests::assertions::assert_vec3_approx_eq(
+        transform.translation,
+        case.expected_translation,
+    );
 }
 
 #[derive(Default)]

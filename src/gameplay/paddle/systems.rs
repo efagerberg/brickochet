@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 
 use crate::{
-    gameplay::{ball, paddle, playfield},
-    physics,
+    gameplay::{ball, paddle, player, playfield},
+    health, physics, states, utils,
 };
 
 pub fn paddle_mouse_control(
@@ -16,10 +16,10 @@ pub fn paddle_mouse_control(
         ),
         With<paddle::components::Paddle>,
     >,
-    goal_query: Query<(
-        &playfield::components::Goal,
+    enemy_goal_query: Query<
         &physics::components::CuboidCollider,
-    )>,
+        With<playfield::components::EnemyGoal>,
+    >,
     cursor_options: Single<&bevy::window::CursorOptions>,
 ) {
     let (paddle_transform, mut paddle_velocity, paddle_collider) = paddle_single.into_inner();
@@ -57,16 +57,12 @@ pub fn paddle_mouse_control(
     // TODO: Inverse this based on player preferences
     let mut target_y = paddle_transform.translation.y - movement.y;
 
-    let enemy_goal = goal_query
-        .iter()
-        .find(|(goal, _)| **goal == playfield::components::Goal::Enemy);
-
-    if let Some((_, enemy_goal_collider)) = enemy_goal {
+    for enemy_goal_collider in enemy_goal_query {
         let x_abs_limit = enemy_goal_collider.half_extents.x - paddle_collider.half_extents.x;
         let y_abs_limit = enemy_goal_collider.half_extents.y - paddle_collider.half_extents.y;
         target_x = target_x.clamp(-x_abs_limit, x_abs_limit);
         target_y = target_y.clamp(-y_abs_limit, y_abs_limit);
-    };
+    }
 
     let clamped_displacement = Vec3::new(
         target_x - paddle_transform.translation.x,
@@ -171,4 +167,94 @@ pub fn apply_curve_from_motion_record(
         _ => 0.0,
     };
     motion_record.delta = Vec2::ZERO;
+}
+
+pub fn spawn_paddle(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    player_goal_query: Query<Entity, With<playfield::components::PlayerGoal>>,
+    playfield: Res<playfield::resources::Playfield>,
+) {
+    let paddle_half_size = Vec2::new(1.5, 1.0);
+    let collider = physics::components::PlaneCollider {
+        half_extents: paddle_half_size,
+        normal: -Vec3::Z,
+    };
+    let healthy_color = LinearRgba::rgb(0.0, 0.2, 0.1);
+    let critical_color = LinearRgba::rgb(0.5, 0.2, 0.1);
+    let paddle_decal_thickness = 0.05;
+    let paddle_decal_geometry = utils::mesh_generation::Geometry::default()
+        .merge(
+            &utils::mesh_generation::outline_geometry(paddle_half_size, paddle_decal_thickness),
+            Mat4::IDENTITY,
+        )
+        .merge(
+            &utils::mesh_generation::reticle_geometry(
+                paddle_half_size,
+                paddle_decal_thickness,
+                0.5,
+            ),
+            Mat4::IDENTITY,
+        )
+        .merge(
+            &utils::mesh_generation::outline_geometry(
+                Vec2::new(0.25, 0.25),
+                paddle_decal_thickness,
+            ),
+            Mat4::IDENTITY,
+        );
+
+    let reticle_mesh = utils::mesh_generation::generate(paddle_decal_geometry);
+    let player_entity = commands
+        .spawn((
+            paddle::components::Paddle,
+            Name::new("Player Paddle"),
+            (
+                collider,
+                physics::components::Velocity(Vec3::ZERO),
+                physics::components::KinematicBody,
+            ),
+            paddle::components::PaddleMotionRecord::default(),
+            paddle::components::PaddleImpactModifiers::starting(),
+            Transform::from_xyz(0.0, 0.0, playfield.half_size.z - 2.0),
+            GlobalTransform::default(),
+            Mesh3d(meshes.add(reticle_mesh)),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                emissive: healthy_color,
+                ..default()
+            })),
+            health::components::HealthColors {
+                max: healthy_color,
+                min: critical_color,
+                color_type: health::components::HealthColorType::Emissive,
+            },
+            player::components::Player {},
+            health::components::Health {
+                max: 10,
+                current: 10,
+            },
+            DespawnOnExit(states::GameState::Gameplay),
+            children![(
+                Mesh3d(meshes.add(Plane3d::new(
+                    // Point towards camera view so player can see it
+                    -collider.normal,
+                    collider.half_extents,
+                ))),
+                MeshMaterial3d(materials.add(StandardMaterial {
+                    base_color: Color::from(LinearRgba::new(0.0, 0.0, 0.0, 0.85)),
+                    alpha_mode: AlphaMode::Blend,
+                    ..default()
+                })),
+            )],
+        ))
+        .id();
+
+    let change_on_collision = health::components::ChangeOnCollision {
+        delta: -1,
+        affected: health::components::Affects::Others(vec![player_entity]),
+    };
+    for goal in player_goal_query {
+        commands.entity(goal).insert(change_on_collision.clone());
+    }
 }

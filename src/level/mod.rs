@@ -3,7 +3,6 @@ use bevy::prelude::*;
 use crate::{gameplay, states};
 
 pub mod assets;
-pub mod mesh_generation;
 pub mod resources;
 pub mod systems;
 

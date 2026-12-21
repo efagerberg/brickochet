@@ -15,21 +15,17 @@ pub fn ball_to_paddle_distance_glow(
             With<player::components::Player>,
         ),
     >,
-    goal_query: Query<(&playfield::components::Goal, &Transform)>,
+    enemy_goal_query: Query<&Transform, With<playfield::components::EnemyGoal>>,
     playfield: Res<playfield::resources::Playfield>,
     mut messages: MessageWriter<rendering::messages::MaterialColorsChangedMessage>,
 ) {
     let paddle_transform = paddle_query.into_inner();
     for (ball_entity, ball_transform) in ball_query {
-        let enemy_goal = goal_query
-            .iter()
-            .find(|(goal, _)| **goal == playfield::components::Goal::Enemy);
-
-        if let Some((_, goal_transform)) = enemy_goal {
+        for enemy_goal_transform in enemy_goal_query {
             let ball_z = ball_transform.translation.z;
             let distance = (paddle_transform.translation.z - ball_z).abs();
             let max_distance =
-                (paddle_transform.translation.z - goal_transform.translation.z).abs();
+                (paddle_transform.translation.z - enemy_goal_transform.translation.z).abs();
             let t = (distance / max_distance).clamp(0.0, 1.0); // 0 if far, 1 if very closet);
             let new_color = LinearRgba::mix(
                 &playfield.ball_distance_near_color,

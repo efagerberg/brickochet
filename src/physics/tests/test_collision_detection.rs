@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use test_case::test_case;
 
-use crate::{physics::collision_detection, test_utils};
+use crate::{physics::collision_detection, utils};
 
 #[derive(Clone, Default)]
 struct SweepAabbAabbCase {
@@ -15,7 +15,7 @@ fn assert_sweep_collision_approx_eq(
     actual: collision_detection::SweepCollision,
     expected: collision_detection::SweepCollision,
 ) {
-    test_utils::assertions::assert_floats_approx_eq(
+    utils::tests::assertions::assert_floats_approx_eq(
         [
             actual.t,
             actual.normal.x,

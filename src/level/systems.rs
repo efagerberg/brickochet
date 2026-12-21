@@ -1,9 +1,6 @@
 use bevy::{core_pipeline, post_process, prelude::*};
 
-use crate::{
-    gameplay::{paddle, player, playfield},
-    health, level, physics, states,
-};
+use crate::{gameplay::playfield, level, physics, states, utils};
 
 pub fn setup_level(
     mut commands: Commands,
@@ -22,24 +19,15 @@ pub fn setup_scene(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    _asset_server: Res<AssetServer>,
 ) {
     let playfield_half_size = Vec3::new(10.0, 5.0, 20.0);
-
-    let paddle = spawn_paddle(
+    let playfield = spawn_playfield(
         &mut commands,
         &mut meshes,
         &mut materials,
         playfield_half_size,
     );
-    let players = vec![paddle];
-    spawn_playfield(
-        &mut commands,
-        &mut meshes,
-        &mut materials,
-        &players,
-        playfield_half_size,
-    );
+    commands.insert_resource(playfield);
     setup_camera(&mut commands, playfield_half_size);
     setup_lighting(&mut commands);
 }
@@ -48,7 +36,6 @@ fn spawn_playfield(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
-    players: &[Entity],
     half_size: Vec3,
 ) -> playfield::resources::Playfield {
     let wall_material = materials.add(Color::srgb(0.0, 0.0, 0.0));
@@ -64,7 +51,7 @@ fn spawn_playfield(
         emissive: line_highlight_color,
         ..default()
     });
-    let mesh = level::mesh_generation::generate(level::mesh_generation::outline_geometry(
+    let mesh = utils::mesh_generation::generate(utils::mesh_generation::outline_geometry(
         half_size.truncate(),
         line_thickness,
     ));
@@ -87,7 +74,6 @@ fn spawn_playfield(
         meshes,
         (wall_material.clone(), clear_wall_material.clone()),
         &mut children,
-        players,
         half_size,
         0.1,
     );
@@ -104,12 +90,11 @@ fn spawn_playfield(
         commands.entity(parent_entity).add_child(child);
     }
 
-    let playfield = playfield::resources::Playfield {
+    playfield::resources::Playfield {
         ball_distance_near_color: LinearRgba::new(0.25, 0.0, 0.0, 1.0),
         ball_distance_far_color: LinearRgba::new(0.0, 0.125, 0.125, 1.0),
-    };
-    commands.insert_resource(playfield.clone());
-    playfield
+        half_size,
+    }
 }
 
 fn spawn_playfield_walls(
@@ -117,7 +102,6 @@ fn spawn_playfield_walls(
     meshes: &mut ResMut<Assets<Mesh>>,
     wall_materials: (Handle<StandardMaterial>, Handle<StandardMaterial>),
     children: &mut Vec<Entity>,
-    players: &[Entity],
     playfield_half_size: Vec3,
     wall_thickness: f32,
 ) {
@@ -170,17 +154,6 @@ fn spawn_playfield_walls(
                 (2, 1.0) => "Far",
                 _ => "Wall",
             };
-            let (goal, change_on_collision) = match (axis, side) {
-                (2, -1.0) => (Some(playfield::components::Goal::Enemy), None),
-                (2, 1.0) => (
-                    Some(playfield::components::Goal::Player),
-                    Some(health::components::ChangeOnCollision {
-                        delta: -1,
-                        affected: health::components::Affects::Others(players.to_vec()),
-                    }),
-                ),
-                _ => (None, None),
-            };
 
             let material = if (axis, side) == (2, 1.0) {
                 &clear_wall_material
@@ -201,11 +174,15 @@ fn spawn_playfield_walls(
                 ))
                 .id();
 
-            if let Some(goal) = goal {
-                commands.entity(wall_entity).insert(goal);
+            if (axis, side) == (2, -1.0) {
+                commands
+                    .entity(wall_entity)
+                    .insert(playfield::components::EnemyGoal);
             }
-            if let Some(coll) = change_on_collision {
-                commands.entity(wall_entity).insert(coll);
+            if (axis, side) == (2, 1.0) {
+                commands
+                    .entity(wall_entity)
+                    .insert(playfield::components::PlayerGoal);
             }
             children.push(wall_entity);
         }
@@ -237,87 +214,6 @@ fn setup_camera(commands: &mut Commands, playfield_half_size: Vec3) {
         bevy_inspector_egui::bevy_egui::PrimaryEguiContext,
         DespawnOnExit(states::GameState::Gameplay),
     ));
-}
-
-fn spawn_paddle(
-    commands: &mut Commands,
-    meshes: &mut ResMut<Assets<Mesh>>,
-    materials: &mut ResMut<Assets<StandardMaterial>>,
-    playfield_half_size: Vec3,
-) -> Entity {
-    let paddle_half_size = Vec2::new(1.5, 1.0);
-    let collider = physics::components::PlaneCollider {
-        half_extents: paddle_half_size,
-        normal: -Vec3::Z,
-    };
-    let healthy_color = LinearRgba::rgb(0.0, 0.2, 0.1);
-    let critical_color = LinearRgba::rgb(0.5, 0.2, 0.1);
-    let paddle_decal_thickness = 0.05;
-    let paddle_decal_geometry = level::mesh_generation::Geometry::default()
-        .merge(
-            &level::mesh_generation::outline_geometry(paddle_half_size, paddle_decal_thickness),
-            Mat4::IDENTITY,
-        )
-        .merge(
-            &level::mesh_generation::reticle_geometry(
-                paddle_half_size,
-                paddle_decal_thickness,
-                0.5,
-            ),
-            Mat4::IDENTITY,
-        )
-        .merge(
-            &level::mesh_generation::outline_geometry(
-                Vec2::new(0.25, 0.25),
-                paddle_decal_thickness,
-            ),
-            Mat4::IDENTITY,
-        );
-
-    let reticle_mesh = level::mesh_generation::generate(paddle_decal_geometry);
-    commands
-        .spawn((
-            paddle::components::Paddle,
-            Name::new("Player Paddle"),
-            (
-                collider,
-                physics::components::Velocity(Vec3::ZERO),
-                physics::components::KinematicBody,
-            ),
-            paddle::components::PaddleMotionRecord::default(),
-            paddle::components::PaddleImpactModifiers::starting(),
-            Transform::from_xyz(0.0, 0.0, playfield_half_size.z - 2.0),
-            GlobalTransform::default(),
-            Mesh3d(meshes.add(reticle_mesh)),
-            MeshMaterial3d(materials.add(StandardMaterial {
-                emissive: healthy_color,
-                ..default()
-            })),
-            health::components::HealthColors {
-                max: healthy_color,
-                min: critical_color,
-                color_type: health::components::HealthColorType::Emissive,
-            },
-            player::components::Player {},
-            health::components::Health {
-                max: 10,
-                current: 10,
-            },
-            DespawnOnExit(states::GameState::Gameplay),
-            children![(
-                Mesh3d(meshes.add(Plane3d::new(
-                    // Point towards camera view so player can see it
-                    -collider.normal,
-                    collider.half_extents,
-                ))),
-                MeshMaterial3d(materials.add(StandardMaterial {
-                    base_color: Color::from(LinearRgba::new(0.0, 0.0, 0.0, 0.85)),
-                    alpha_mode: AlphaMode::Blend,
-                    ..default()
-                })),
-            )],
-        ))
-        .id()
 }
 
 fn setup_lighting(commands: &mut Commands) {

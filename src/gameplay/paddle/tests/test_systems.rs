@@ -20,7 +20,7 @@ fn base_app(cursor_visible: bool, has_enemy_goal: bool) -> App {
     });
     if has_enemy_goal {
         app.world_mut().spawn((
-            playfield::components::Goal::Enemy,
+            playfield::components::EnemyGoal,
             physics::components::CuboidCollider {
                 half_extents: Vec3::new(PLAYFIELD_HALF, PLAYFIELD_HALF, 0.5),
             },

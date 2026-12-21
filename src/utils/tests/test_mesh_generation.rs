@@ -1,31 +1,31 @@
 use bevy::prelude::*;
 use test_case::test_case;
 
-use crate::{level::mesh_generation, test_utils};
+use crate::utils;
 
 #[derive(Default)]
 struct GeometryMergeCase {
-    seed: mesh_generation::Geometry,
-    to_merge: Vec<(mesh_generation::Geometry, Mat4)>,
-    expected: mesh_generation::Geometry,
+    seed: utils::mesh_generation::Geometry,
+    to_merge: Vec<(utils::mesh_generation::Geometry, Mat4)>,
+    expected: utils::mesh_generation::Geometry,
 }
 
 #[test_case(
     GeometryMergeCase {
-        seed: mesh_generation::Geometry::default(),
-        to_merge: vec![(mesh_generation::Geometry::default(), Mat4::IDENTITY)],
-        expected: mesh_generation::Geometry::default()
+        seed: utils::mesh_generation::Geometry::default(),
+        to_merge: vec![(utils::mesh_generation::Geometry::default(), Mat4::IDENTITY)],
+        expected: utils::mesh_generation::Geometry::default()
     };
     "e ∘ e = e"
 )]
 #[test_case(
     GeometryMergeCase {
-        seed: mesh_generation::Geometry::default(),
-        to_merge: vec![(mesh_generation::Geometry {
+        seed: utils::mesh_generation::Geometry::default(),
+        to_merge: vec![(utils::mesh_generation::Geometry {
             indices: vec![0],
             positions: vec![[0.0, 1.0, 2.0]],
         }, Mat4::IDENTITY)],
-        expected: mesh_generation::Geometry {
+        expected: utils::mesh_generation::Geometry {
             indices: vec![0],
             positions: vec![[0.0, 1.0, 2.0]],
         },
@@ -34,15 +34,15 @@ struct GeometryMergeCase {
 )]
 #[test_case(
     GeometryMergeCase {
-        seed: mesh_generation::Geometry {
+        seed: utils::mesh_generation::Geometry {
             indices: vec![0],
             positions: vec![[0.0, 1.0, 2.0]],
         },
-        to_merge: vec![(mesh_generation::Geometry {
+        to_merge: vec![(utils::mesh_generation::Geometry {
             indices: vec![0],
             positions: vec![[3.0, 4.0, 5.0]],
         }, Mat4::IDENTITY)],
-        expected: mesh_generation::Geometry {
+        expected: utils::mesh_generation::Geometry {
             indices: vec![0, 1],
             positions: vec![[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]],
         },
@@ -51,15 +51,15 @@ struct GeometryMergeCase {
 )]
 #[test_case(
     GeometryMergeCase {
-        seed: mesh_generation::Geometry {
+        seed: utils::mesh_generation::Geometry {
             indices: vec![0],
             positions: vec![[0.0, 1.0, 2.0]],
         },
-        to_merge: vec![(mesh_generation::Geometry {
+        to_merge: vec![(utils::mesh_generation::Geometry {
             indices: vec![0],
             positions: vec![[3.0, 4.0, 5.0]],
         }, Mat4::from_rotation_x(std::f32::consts::FRAC_PI_2))],
-        expected: mesh_generation::Geometry {
+        expected: utils::mesh_generation::Geometry {
             indices: vec![0, 1],
             positions: vec![[0.0, 1.0, 2.0], [3.0, -5.0, 4.0]],
         },
@@ -74,7 +74,7 @@ fn test_merge_geometry(case: GeometryMergeCase) {
 
     assert_eq!(merged.indices, case.expected.indices);
     for (actual, expected) in merged.positions.into_iter().zip(case.expected.positions) {
-        test_utils::assertions::assert_floats_approx_eq(actual, expected);
+        utils::tests::assertions::assert_floats_approx_eq(actual, expected);
     }
 }
 
@@ -86,7 +86,7 @@ struct LineGeometryBoundsCase {
 #[test_case(LineGeometryBoundsCase { length: 2.0, thickness: 0.1 }; "long thin line")]
 #[test_case(LineGeometryBoundsCase { length: 0.5, thickness: 0.5 }; "cube-like line")]
 fn test_line_geometry_positions_within_collider(case: LineGeometryBoundsCase) {
-    let geometry = mesh_generation::line_geometry(case.length, case.thickness);
+    let geometry = utils::mesh_generation::line_geometry(case.length, case.thickness);
     let half_length = case.length * 0.5;
     let half_thickness = case.thickness * 0.5;
 
@@ -108,7 +108,7 @@ fn test_line_geometry_positions_within_collider(case: LineGeometryBoundsCase) {
 
 #[test]
 fn test_line_geometry_indices_are_valid_triangles() {
-    let geometry = mesh_generation::line_geometry(2.0, 0.1);
+    let geometry = utils::mesh_generation::line_geometry(2.0, 0.1);
 
     assert_eq!(
         geometry.indices.len() % 3,
@@ -141,10 +141,10 @@ fn test_reticle_geometry_is_four_lines_combined(case: ReticleVertexCountCase) {
     let x_len = (case.half_size.x - half_gap).max(0.0);
     let y_len = (case.half_size.y - half_gap).max(0.0);
 
-    let x_line = mesh_generation::line_geometry(x_len, case.thickness);
-    let y_line = mesh_generation::line_geometry(y_len, case.thickness);
+    let x_line = utils::mesh_generation::line_geometry(x_len, case.thickness);
+    let y_line = utils::mesh_generation::line_geometry(y_len, case.thickness);
     let reticle =
-        mesh_generation::reticle_geometry(case.half_size, case.thickness, case.center_gap);
+        utils::mesh_generation::reticle_geometry(case.half_size, case.thickness, case.center_gap);
 
     let expected_vertex_count = 2 * x_line.positions.len() + 2 * y_line.positions.len();
     let expected_index_count = 2 * x_line.indices.len() + 2 * y_line.indices.len();
@@ -158,9 +158,9 @@ fn test_outline_geometry_is_four_lines_combined() {
     let half_size = Vec2::new(1.5, 1.0);
     let thickness = 0.1;
 
-    let x_line = mesh_generation::line_geometry(half_size.x * 2.0, thickness);
-    let y_line = mesh_generation::line_geometry(half_size.y * 2.0, thickness);
-    let outline = mesh_generation::outline_geometry(half_size, thickness);
+    let x_line = utils::mesh_generation::line_geometry(half_size.x * 2.0, thickness);
+    let y_line = utils::mesh_generation::line_geometry(half_size.y * 2.0, thickness);
+    let outline = utils::mesh_generation::outline_geometry(half_size, thickness);
 
     let expected_vertex_count = 2 * x_line.positions.len() + 2 * y_line.positions.len();
     let expected_index_count = 2 * x_line.indices.len() + 2 * y_line.indices.len();
@@ -173,7 +173,7 @@ fn test_outline_geometry_is_four_lines_combined() {
 fn test_outline_geometry_bounding_extent_matches_half_size() {
     let half_size = Vec2::new(1.5, 1.0);
     let thickness = 0.1;
-    let outline = mesh_generation::outline_geometry(half_size, thickness);
+    let outline = utils::mesh_generation::outline_geometry(half_size, thickness);
 
     let max_x = outline
         .positions
@@ -190,17 +190,17 @@ fn test_outline_geometry_bounding_extent_matches_half_size() {
     let expected_max_x = half_size.x + thickness * 0.5;
     let expected_max_y = half_size.y + thickness * 0.5;
 
-    test_utils::assertions::assert_floats_approx_eq([max_x], [expected_max_x]);
-    test_utils::assertions::assert_floats_approx_eq([max_y], [expected_max_y]);
+    utils::tests::assertions::assert_floats_approx_eq([max_x], [expected_max_x]);
+    utils::tests::assertions::assert_floats_approx_eq([max_y], [expected_max_y]);
 }
 
 #[test]
 fn test_generate_round_trips_positions_and_indices() {
-    let geometry = mesh_generation::line_geometry(2.0, 0.1);
+    let geometry = utils::mesh_generation::line_geometry(2.0, 0.1);
     let expected_positions = geometry.positions.clone();
     let expected_indices = geometry.indices.clone();
 
-    let mesh = mesh_generation::generate(geometry);
+    let mesh = utils::mesh_generation::generate(geometry);
 
     let actual_positions = mesh
         .attribute(Mesh::ATTRIBUTE_POSITION)
@@ -218,8 +218,8 @@ fn test_generate_round_trips_positions_and_indices() {
 
 #[test]
 fn test_generate_computes_normals() {
-    let geometry = mesh_generation::line_geometry(2.0, 0.1);
-    let mesh = mesh_generation::generate(geometry);
+    let geometry = utils::mesh_generation::line_geometry(2.0, 0.1);
+    let mesh = utils::mesh_generation::generate(geometry);
 
     assert!(
         mesh.attribute(Mesh::ATTRIBUTE_NORMAL).is_some(),
