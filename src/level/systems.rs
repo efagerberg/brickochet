@@ -1,8 +1,7 @@
 use bevy::{core_pipeline, post_process, prelude::*};
 
 use crate::{
-    audio,
-    gameplay::{ball, paddle, player, playfield},
+    gameplay::{paddle, player, playfield},
     health, level, physics, states,
 };
 
@@ -23,7 +22,7 @@ pub fn setup_scene(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    asset_server: Res<AssetServer>,
+    _asset_server: Res<AssetServer>,
 ) {
     let playfield_half_size = Vec3::new(10.0, 5.0, 20.0);
 
@@ -43,7 +42,6 @@ pub fn setup_scene(
     );
     setup_camera(&mut commands, playfield_half_size);
     setup_lighting(&mut commands);
-    spawn_ball(&mut commands, &mut meshes, &mut materials, asset_server);
 }
 
 fn spawn_playfield(
@@ -320,44 +318,6 @@ fn spawn_paddle(
             )],
         ))
         .id()
-}
-
-fn spawn_ball(
-    commands: &mut Commands,
-    meshes: &mut ResMut<Assets<Mesh>>,
-    materials: &mut ResMut<Assets<StandardMaterial>>,
-    asset_server: Res<AssetServer>,
-) {
-    let ball_modifiers = ball::components::BallModifiers::starting();
-    let ball_texture_handle = asset_server.get_handle("textures/ball.png").unwrap();
-    let ball_material = materials.add(StandardMaterial {
-        base_color_texture: Some(ball_texture_handle),
-        base_color: Color::srgba(1.0, 1.0, 1.0, 0.95), // tint, WHITE means no tint so texture colors show as-is
-        emissive: LinearRgba::rgb(0.01, 0.02, 0.01),
-        alpha_mode: AlphaMode::Blend,
-        ..default()
-    });
-    commands.spawn((
-        ball_modifiers,
-        Name::new("Ball"),
-        physics::components::Curve::default(),
-        physics::components::Velocity(ball_modifiers.base_velocity),
-        physics::components::SphereCollider {
-            radius: ball_modifiers.base_radius,
-        },
-        physics::components::DynamicBody,
-        Transform::default(),
-        GlobalTransform::default(),
-        Mesh3d(meshes.add(Sphere::new(ball_modifiers.base_radius))),
-        MeshMaterial3d(ball_material),
-        DespawnOnExit(states::GameState::Gameplay),
-        audio::components::CollisionSFX {
-            handle: asset_server
-                .get_handle::<AudioSource>("audio/tennisBallHit.ogg")
-                .unwrap(),
-            volume: 1.0,
-        },
-    ));
 }
 
 fn setup_lighting(commands: &mut Commands) {

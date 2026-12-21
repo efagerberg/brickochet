@@ -6,20 +6,20 @@ use crate::{
 };
 
 pub fn track_ball_with_depth_line(
-    ball_query: Single<
+    ball_query: Query<
         &Transform,
         (
             With<physics::components::SphereCollider>,
             Without<playfield::components::DepthLine>,
         ),
     >,
-    lines: Query<&mut Transform, With<playfield::components::DepthLine>>,
+    mut lines: Query<&mut Transform, With<playfield::components::DepthLine>>,
 ) {
-    let ball_transform = ball_query.into_inner();
-
-    let tracking_z = ball_transform.translation.z;
-    for mut line_transform in lines {
-        line_transform.translation.z = tracking_z;
+    for ball_transform in ball_query {
+        let tracking_z = ball_transform.translation.z;
+        for mut line_transform in &mut lines {
+            line_transform.translation.z = tracking_z;
+        }
     }
 }
 

@@ -16,8 +16,7 @@ pub enum GameplaySet {
 pub fn plugin(app: &mut App) {
     app.add_systems(
         OnEnter(states::GameState::Gameplay),
-        brick::systems::spawn_bricks
-            .chain()
+        (brick::systems::spawn_bricks, ball::systems::spawn_ball)
             .in_set(GameplaySet::Initialize)
             .run_if(in_state(states::GameState::Gameplay)),
     )
