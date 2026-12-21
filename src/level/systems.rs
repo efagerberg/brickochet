@@ -9,17 +9,19 @@ use crate::{
 pub fn setup_level(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
-    _level_assets: Res<Assets<level::assets::LevelAsset>>,
+    level_assets: Res<Assets<level::assets::LevelAsset>>,
 ) {
-    commands.insert_resource(level::resources::CurrentLevel(
-        asset_server.load("levels/tutorial.level.ron"),
-    ));
+    let handle = asset_server.load::<level::assets::LevelAsset>("levels/tutorial.level.ron");
+    let Some(level_asset) = level_assets.get(&handle) else {
+        warn!("No level definition found");
+        return;
+    };
+    commands.insert_resource(level::resources::CurrentLevel(level_asset.clone()));
 }
 
 #[derive(system::SystemParam)]
 pub struct LevelData<'w> {
     brick_assets: Res<'w, Assets<brick::assets::BrickAsset>>,
-    level_assets: Res<'w, Assets<level::assets::LevelAsset>>,
     current_level: Res<'w, level::resources::CurrentLevel>,
 }
 
@@ -35,11 +37,6 @@ pub fn spawn_bricks(
     asset_server: Res<AssetServer>,
     level_data: LevelData,
 ) {
-    let Some(level_asset) = level_data.level_assets.get(&level_data.current_level.0) else {
-        warn!("No level definition found");
-        return;
-    };
-
     let (_, goal_transform, goal_collider) = goal_query
         .iter()
         .find(|(goal, _, _)| **goal == playfield::components::Goal::Enemy)
@@ -52,62 +49,67 @@ pub fn spawn_bricks(
 
     // Lazy: nothing is computed until the loop below pulls from it.
     // Every path ends in the same iterator type, so no Vec/Either/Box is needed.
-    let raw_brick_placements = level_asset.brick_layouts.iter().flat_map(|layout| {
-        // (bricks pattern, first center, size, count, bricks per row, column step, row step)
-        let (bricks, first, size, count, columns, step_x, step_y) = match layout {
-            level::assets::BrickLayout::Manual(p) => (
-                std::slice::from_ref(&p.brick),
-                p.position,
-                p.size,
-                1,
-                1,
-                Vec3::ZERO,
-                Vec3::ZERO,
-            ),
-            level::assets::BrickLayout::Sequence(sequence) => {
-                let size = sequence.size;
-                let (count, columns, step_x, step_y) = match &sequence.arrangement {
-                    level::assets::BrickArrangement::Axis {
-                        direction,
+    let raw_brick_placements = level_data
+        .current_level
+        .0
+        .brick_layouts
+        .iter()
+        .flat_map(|layout| {
+            // (bricks pattern, first center, size, count, bricks per row, column step, row step)
+            let (bricks, first, size, count, columns, step_x, step_y) = match layout {
+                level::assets::BrickLayout::Manual(p) => (
+                    std::slice::from_ref(&p.brick),
+                    p.position,
+                    p.size,
+                    1,
+                    1,
+                    Vec3::ZERO,
+                    Vec3::ZERO,
+                ),
+                level::assets::BrickLayout::Sequence(sequence) => {
+                    let size = sequence.size;
+                    let (count, columns, step_x, step_y) = match &sequence.arrangement {
+                        level::assets::BrickArrangement::Axis {
+                            direction,
+                            count,
+                            gap,
+                        } => {
+                            let c = *count as usize;
+                            (c, c, *direction * (size + Vec3::splat(*gap)), Vec3::ZERO)
+                        }
+                        level::assets::BrickArrangement::Grid { width, height, gap } => (
+                            *width as usize * *height as usize,
+                            *width as usize,
+                            Vec3::new(size.x + gap.x, 0.0, 0.0),
+                            Vec3::new(0.0, size.y + gap.y, 0.0),
+                        ),
+                    };
+                    (
+                        sequence.bricks.as_slice(),
+                        sequence.origin,
+                        size,
                         count,
-                        gap,
-                    } => {
-                        let c = *count as usize;
-                        (c, c, *direction * (size + Vec3::splat(*gap)), Vec3::ZERO)
-                    }
-                    level::assets::BrickArrangement::Grid { width, height, gap } => (
-                        *width as usize * *height as usize,
-                        *width as usize,
-                        Vec3::new(size.x + gap.x, 0.0, 0.0),
-                        Vec3::new(0.0, size.y + gap.y, 0.0),
-                    ),
-                };
-                (
-                    sequence.bricks.as_slice(),
-                    sequence.origin,
-                    size,
-                    count,
-                    columns,
-                    step_x,
-                    step_y,
-                )
-            }
-        };
+                        columns,
+                        step_x,
+                        step_y,
+                    )
+                }
+            };
 
-        let n = bricks.len();
-        let count = if n == 0 || columns == 0 {
-            warn!("brick layout is empty or has no bricks");
-            0
-        } else {
-            count
-        };
+            let n = bricks.len();
+            let count = if n == 0 || columns == 0 {
+                warn!("brick layout is empty or has no bricks");
+                0
+            } else {
+                count
+            };
 
-        (0..count).map(move |i| level::assets::BrickPlacement {
-            brick: bricks[i % n].clone(),
-            position: first + step_x * (i % columns) as f32 + step_y * (i / columns) as f32,
-            size,
-        })
-    });
+            (0..count).map(move |i| level::assets::BrickPlacement {
+                brick: bricks[i % n].clone(),
+                position: first + step_x * (i % columns) as f32 + step_y * (i / columns) as f32,
+                size,
+            })
+        });
 
     for placement in raw_brick_placements {
         let handle: Handle<brick::assets::BrickAsset> = asset_server.load(&placement.brick);
