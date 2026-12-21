@@ -16,13 +16,16 @@ pub enum GameplaySet {
 pub fn plugin(app: &mut App) {
     app.add_systems(
         OnEnter(states::GameState::Gameplay),
+        playfield::systems::spawn_playfield.before(GameplaySet::Initialize),
+    )
+    .add_systems(
+        OnEnter(states::GameState::Gameplay),
         (
             brick::systems::spawn_bricks,
             ball::systems::spawn_ball,
             paddle::systems::spawn_paddle,
         )
-            .in_set(GameplaySet::Initialize)
-            .run_if(in_state(states::GameState::Gameplay)),
+            .in_set(GameplaySet::Initialize),
     )
     .add_systems(
         Update,
