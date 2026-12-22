@@ -152,8 +152,8 @@ fn test_paddle_mouse_control(case: PaddleMouseControlCase) {
 }
 
 enum PaddleImpactModifierSetupScenario {
-    Collision,
     NoCollision,
+    Collision,
     CollisionForMissingEntities,
 }
 
@@ -225,7 +225,7 @@ fn test_apply_paddle_impact_modifiers(case: ApplyPaddleImpactModifierCase) {
     let time: Time = Time::default();
     app.insert_resource(time);
 
-    let sphere_entity = app
+    let colliding_entity = app
         .world_mut()
         .spawn((
             physics::components::Velocity(case.initial_velocity),
@@ -233,23 +233,23 @@ fn test_apply_paddle_impact_modifiers(case: ApplyPaddleImpactModifierCase) {
         ))
         .id();
 
-    let paddle_entity = app
-        .world_mut()
-        .spawn((
-            paddle::components::Paddle,
-            paddle::components::PaddleImpactModifiers {
-                z_speed_delta: case.z_speed_delta,
-                ..default()
-            },
-        ))
-        .id();
-
     match case.scenario {
+        PaddleImpactModifierSetupScenario::NoCollision => (),
         PaddleImpactModifierSetupScenario::Collision => {
+            let paddle_entity = app
+                .world_mut()
+                .spawn((
+                    paddle::components::Paddle,
+                    paddle::components::PaddleImpactModifiers {
+                        z_speed_delta: case.z_speed_delta,
+                        ..default()
+                    },
+                ))
+                .id();
             app.world_mut()
                 .resource_mut::<Messages<physics::messages::CollisionMessage>>()
                 .write(physics::messages::CollisionMessage {
-                    a: sphere_entity,
+                    a: colliding_entity,
                     b: paddle_entity,
                     collision: physics::collision_detection::SweepCollision {
                         normal: Vec3::default(),
@@ -258,7 +258,6 @@ fn test_apply_paddle_impact_modifiers(case: ApplyPaddleImpactModifierCase) {
                     },
                 });
         }
-        PaddleImpactModifierSetupScenario::NoCollision => (),
         PaddleImpactModifierSetupScenario::CollisionForMissingEntities => {
             let non_sphere = app.world_mut().spawn_empty().id();
             let non_paddle = app.world_mut().spawn_empty().id();
@@ -280,7 +279,7 @@ fn test_apply_paddle_impact_modifiers(case: ApplyPaddleImpactModifierCase) {
 
     let velocity = app
         .world()
-        .get::<physics::components::Velocity>(sphere_entity)
+        .get::<physics::components::Velocity>(colliding_entity)
         .unwrap();
 
     assert_eq!(velocity.0.z, case.expected_z_velocity);
@@ -289,6 +288,7 @@ fn test_apply_paddle_impact_modifiers(case: ApplyPaddleImpactModifierCase) {
 struct InitializePaddleMotionCase {
     start_pos: Vec2,
     pending: bool,
+    no_paddle_collision: bool,
     expected_start_pos: Vec2,
     expected_start_time: f32,
     expected_pending: bool,
@@ -298,6 +298,7 @@ struct InitializePaddleMotionCase {
     InitializePaddleMotionCase {
         start_pos: Vec2::ZERO,
         pending: false,
+        no_paddle_collision: false,
         expected_start_pos: Vec2::ZERO,
         expected_start_time: 0.0,
         expected_pending: true,
@@ -308,11 +309,23 @@ struct InitializePaddleMotionCase {
     InitializePaddleMotionCase {
         start_pos: Vec2::new(1.0, 1.0),
         pending: false,
+        no_paddle_collision: false,
         expected_start_pos: Vec2::new(1.0, 1.0),
         expected_start_time: 0.0,
         expected_pending: true,
     }
     ; "initializes motion record with non-zero position"
+)]
+#[test_case(
+    InitializePaddleMotionCase {
+        start_pos: Vec2::new(1.0, 1.0),
+        pending: false,
+        no_paddle_collision: true,
+        expected_start_pos: Vec2::new(1.0, 1.0),
+        expected_start_time: 0.0,
+        expected_pending: true,
+    }
+    ; "Does not initialize motion record with non paddle collision"
 )]
 fn test_initialize_paddle_motion(case: InitializePaddleMotionCase) {
     let mut app = App::new();
@@ -321,9 +334,10 @@ fn test_initialize_paddle_motion(case: InitializePaddleMotionCase) {
     let time: Time = Time::default();
     app.insert_resource(time.clone());
 
-    let paddle_entity = app
-        .world_mut()
-        .spawn((
+    let sphere_entity = app.world_mut().spawn_empty().id();
+    let paddle_entity = app.world_mut().spawn_empty().id();
+    if !case.no_paddle_collision {
+        app.world_mut().entity_mut(paddle_entity).insert((
             paddle::components::Paddle,
             Transform {
                 translation: Vec3::new(case.start_pos.x, case.start_pos.y, 0.0),
@@ -335,10 +349,8 @@ fn test_initialize_paddle_motion(case: InitializePaddleMotionCase) {
                 pending: case.pending,
                 ..default()
             },
-        ))
-        .id();
-
-    let sphere_entity = app.world_mut().spawn_empty().id();
+        ));
+    }
 
     app.world_mut()
         .resource_mut::<Messages<physics::messages::CollisionMessage>>()
@@ -354,10 +366,16 @@ fn test_initialize_paddle_motion(case: InitializePaddleMotionCase) {
 
     app.update();
 
-    let record = app
+    let record_option = app
         .world()
-        .get::<paddle::components::PaddleMotionRecord>(paddle_entity)
-        .unwrap();
+        .get::<paddle::components::PaddleMotionRecord>(paddle_entity);
+    let Some(record) = record_option else {
+        assert!(
+            case.no_paddle_collision,
+            "No paddle collision found, but one is expected"
+        );
+        return;
+    };
 
     assert_eq!(record.start_pos, case.expected_start_pos);
     assert_eq!(record.start_time, case.expected_start_time);

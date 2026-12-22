@@ -85,13 +85,14 @@ pub fn apply_paddle_impact_modifiers(
     >,
 ) {
     for message in messages.read() {
-        if let (Ok(mut sphere_velocity), Ok(paddle_modifiers)) = (
+        let (Ok(mut sphere_velocity), Ok(paddle_modifiers)) = (
             sphere_query.get_mut(message.a),
             paddle_query.get_mut(message.b),
-        ) {
-            let z_direction = sphere_velocity.0.z.signum();
-            sphere_velocity.0.z += z_direction * paddle_modifiers.z_speed_delta;
-        }
+        ) else {
+            continue;
+        };
+        let z_direction = sphere_velocity.0.z.signum();
+        sphere_velocity.0.z += z_direction * paddle_modifiers.z_speed_delta;
     }
 }
 
@@ -104,14 +105,17 @@ pub fn initialize_paddle_motion(
     time: Res<Time>,
 ) {
     for message in messages.read() {
-        if let Ok((paddle_transform, mut paddle_motion_record)) = paddle_query.get_mut(message.b) {
-            paddle_motion_record.start_pos = Vec2::new(
-                paddle_transform.translation.x,
-                paddle_transform.translation.y,
-            );
-            paddle_motion_record.start_time = time.elapsed_secs();
-            paddle_motion_record.pending = true;
-        }
+        let Ok((paddle_transform, mut paddle_motion_record)) = paddle_query.get_mut(message.b)
+        else {
+            continue;
+        };
+
+        paddle_motion_record.start_pos = Vec2::new(
+            paddle_transform.translation.x,
+            paddle_transform.translation.y,
+        );
+        paddle_motion_record.start_time = time.elapsed_secs();
+        paddle_motion_record.pending = true;
     }
 }
 
