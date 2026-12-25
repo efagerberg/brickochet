@@ -122,16 +122,16 @@ impl BrickLayout {
             }
         };
 
-        let n = bricks.len();
-        let count = if n == 0 || columns == 0 {
-            warn!("brick layout is empty or has no bricks");
+        let n_bricks = bricks.len();
+        let count = if n_bricks == 0 || columns == 0 {
+            warn!("brick layout does not generate any bricks");
             0
         } else {
             count
         };
 
         (0..count).map(move |i| BrickPlacement {
-            brick: bricks[i % n].clone(),
+            brick: bricks[i % n_bricks].clone(),
             position: first + step_x * (i % columns) as f32 + step_y * (i / columns) as f32,
             size,
         })
@@ -161,7 +161,7 @@ pub enum BrickArrangement {
     },
 }
 
-#[derive(serde::Deserialize, Clone, Debug)]
+#[derive(serde::Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct BrickPlacement {
     pub brick: String,
     pub position: Vec3,
