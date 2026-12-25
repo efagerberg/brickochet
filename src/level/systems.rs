@@ -1,18 +1,25 @@
 use bevy::{core_pipeline, post_process, prelude::*};
 
-use crate::{gameplay::playfield, level, states};
+use crate::{
+    gameplay::{brick, playfield},
+    level, states,
+};
 
 pub fn setup_current_level_resource(
-    mut commands: Commands,
     asset_server: Res<AssetServer>,
     level_assets: Res<Assets<level::assets::LevelAsset>>,
+    mut message_writer: MessageWriter<brick::messages::BrickSpawnMessage>,
 ) {
     let handle = asset_server.load::<level::assets::LevelAsset>("levels/tutorial.level.ron");
     let Some(level_asset) = level_assets.get(&handle) else {
         warn!("No level definition found");
         return;
     };
-    commands.insert_resource(level::resources::CurrentLevel(level_asset.clone()));
+    let placements = level_asset
+        .brick_layouts
+        .iter()
+        .flat_map(|layout| layout.placements());
+    message_writer.write_batch(placements.map(brick::messages::BrickSpawnMessage));
 }
 
 pub fn setup_scene(mut commands: Commands, playfield: Res<playfield::resources::Playfield>) {

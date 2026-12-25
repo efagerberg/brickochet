@@ -3,10 +3,10 @@ use bevy::prelude::*;
 use crate::{
     audio,
     gameplay::{
-        brick::{self, key_frames},
+        brick::{self, key_frames, messages},
         paddle, player, playfield,
     },
-    health, level, physics, states,
+    health, physics, states,
 };
 
 type PaddleQueryFilter = (
@@ -26,77 +26,19 @@ pub fn spawn_bricks(
     mut materials: ResMut<Assets<StandardMaterial>>,
     asset_server: Res<AssetServer>,
     brick_assets: Res<Assets<brick::assets::BrickAsset>>,
-    current_level: Res<level::resources::CurrentLevel>,
+    mut message_reader: MessageReader<messages::BrickSpawnMessage>,
 ) {
+    let messages: Vec<&messages::BrickSpawnMessage> = message_reader.read().collect();
     for (goal_transform, goal_collider) in enemy_goal_query {
         // Level positions are relative to the center of the enemy goal,
         // pushed in front of it.
         let wall_depth = goal_collider.half_extents.z * 2.0;
         let origin = goal_transform.translation + Vec3::new(0.0, 0.0, wall_depth + 0.1);
 
-        // Lazy: nothing is computed until the loop below pulls from it.
-        // Every path ends in the same iterator type, so no Vec/Either/Box is needed.
-        let raw_brick_placements = current_level.0.brick_layouts.iter().flat_map(|layout| {
-            // (bricks pattern, first center, size, count, bricks per row, column step, row step)
-            let (bricks, first, size, count, columns, step_x, step_y) = match layout {
-                level::assets::BrickLayout::Manual(p) => (
-                    std::slice::from_ref(&p.brick),
-                    p.position,
-                    p.size,
-                    1,
-                    1,
-                    Vec3::ZERO,
-                    Vec3::ZERO,
-                ),
-                level::assets::BrickLayout::Sequence(sequence) => {
-                    let size = sequence.size;
-                    let (count, columns, step_x, step_y) = match &sequence.arrangement {
-                        level::assets::BrickArrangement::Axis {
-                            direction,
-                            count,
-                            gap,
-                        } => {
-                            let c = *count as usize;
-                            (c, c, *direction * (size + Vec3::splat(*gap)), Vec3::ZERO)
-                        }
-                        level::assets::BrickArrangement::Grid { width, height, gap } => (
-                            *width as usize * *height as usize,
-                            *width as usize,
-                            Vec3::new(size.x + gap.x, 0.0, 0.0),
-                            Vec3::new(0.0, size.y + gap.y, 0.0),
-                        ),
-                    };
-                    (
-                        sequence.bricks.as_slice(),
-                        sequence.origin,
-                        size,
-                        count,
-                        columns,
-                        step_x,
-                        step_y,
-                    )
-                }
-            };
-
-            let n = bricks.len();
-            let count = if n == 0 || columns == 0 {
-                warn!("brick layout is empty or has no bricks");
-                0
-            } else {
-                count
-            };
-
-            (0..count).map(move |i| level::assets::BrickPlacement {
-                brick: bricks[i % n].clone(),
-                position: first + step_x * (i % columns) as f32 + step_y * (i / columns) as f32,
-                size,
-            })
-        });
-
-        for placement in raw_brick_placements {
-            let handle: Handle<brick::assets::BrickAsset> = asset_server.load(&placement.brick);
+        for placement in messages.iter() {
+            let handle: Handle<brick::assets::BrickAsset> = asset_server.load(&placement.0.brick);
             let Some(asset) = brick_assets.get(&handle) else {
-                error!("missing brick asset: {}", placement.brick);
+                error!("missing brick asset: {}", placement.0.brick);
                 continue;
             };
 
@@ -105,8 +47,8 @@ pub fn spawn_bricks(
                 &mut meshes,
                 &mut materials,
                 &asset_server,
-                origin + placement.position,
-                placement.size.truncate(),
+                origin + placement.0.position,
+                placement.0.size.truncate(),
                 asset.clone(),
             );
         }
