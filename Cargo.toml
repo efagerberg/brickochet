@@ -4,40 +4,7 @@ version = "2026.12.15"
 edition = "2024"
 
 [dependencies]
-bevy = {
-    version = "0.20",
-    default-features = false,
-    features = [
-        "bevy_asset",
-        "bevy_audio",
-        "bevy_camera",
-        "bevy_color",
-        "bevy_core_pipeline",
-        "bevy_gizmos",
-        "bevy_light",
-        "bevy_log",
-        "bevy_material",
-        "bevy_mesh",
-        "bevy_pbr",
-        "bevy_post_process",
-        "bevy_state",
-        "bevy_render",
-        "bevy_text",
-        "bevy_ui",
-        "bevy_ui_render",
-        "bevy_ui_widgets",
-        "bevy_winit",
-        "default_font",
-        "multi_threaded",
-        "png",
-        "tonemapping_luts",
-        "reflect_auto_register",
-        "reflect_functions",
-        "serialize",
-        "ui_picking",
-        "vorbis",
-    ]
-}
+bevy = { version = "0.20", default-features = false, features = ["bevy_asset", "bevy_audio", "bevy_camera", "bevy_color", "bevy_core_pipeline", "bevy_gizmos", "bevy_light", "bevy_log", "bevy_material", "bevy_mesh", "bevy_pbr", "bevy_post_process", "bevy_state", "bevy_render", "bevy_text", "bevy_ui", "bevy_ui_render", "bevy_ui_widgets", "bevy_winit", "default_font", "multi_threaded", "png", "tonemapping_luts", "reflect_auto_register", "reflect_functions", "serialize", "ui_picking", "vorbis"] }
 bevy-inspector-egui = "0.38.0"
 rand = "0.10.5"
 serde = "1.0.230"
