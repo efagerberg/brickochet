@@ -247,11 +247,11 @@ struct DetectCollisionCase {
     DetectCollisionCase {
         sphere_translation: Vec3::ZERO,
         sphere_radius: 1.0,
-        sphere_velocity: Vec3::new(1.0, 1.0, 1.0),
+        sphere_velocity: Vec3::splat(1.0),
         cuboids: vec![
             CuboidProperties {
                 translation: Vec3::new(1.5, 0.0, 0.0),
-                half_extents: Vec3::new(1.0, 1.0, 1.0),
+                half_extents: Vec3::splat(1.0),
                 should_collide: true,
                 ..default()
             }
@@ -267,7 +267,7 @@ struct DetectCollisionCase {
         cuboids: vec![
             CuboidProperties {
                 translation: Vec3::new(2.0, 0.0, 0.0),
-                half_extents: Vec3::new(1.0, 1.0, 1.0),
+                half_extents: Vec3::splat(1.0),
                 velocity: Some(Vec3::new(-1.0, 0.0, 0.0)),
                 should_collide: true,
                 ..default()
@@ -280,7 +280,7 @@ struct DetectCollisionCase {
     DetectCollisionCase {
         sphere_translation: Vec3::ZERO,
         sphere_radius: 1.0,
-        sphere_velocity: Vec3::new(1.0, 1.0, 1.0),
+        sphere_velocity: Vec3::splat(1.0),
         planes: vec![
             PlaneProperties {
                 translation: Vec3::new(1.0, 0.0, 0.0),
@@ -383,11 +383,11 @@ struct DetectCollisionCase {
     DetectCollisionCase {
         sphere_translation: Vec3::ZERO,
         sphere_radius: 1.0,
-        sphere_velocity: Vec3::new(1.0, 1.0, 1.0),
+        sphere_velocity: Vec3::splat(1.0),
         cuboids: vec![
             CuboidProperties {
                 translation: Vec3::new(4.0, 0.0, 0.0),
-                half_extents: Vec3::new(1.0, 1.0, 1.0),
+                half_extents: Vec3::splat(1.0),
                 should_collide: false,
                 ..default()
             }
@@ -396,7 +396,7 @@ struct DetectCollisionCase {
             PlaneProperties {
                 translation: Vec3::new(5.0, 0.0, 0.0),
                 half_extents: Vec2::new(1.0, 1.0),
-                normal: Vec3::new(1.0, 1.0, 1.0),
+                normal: Vec3::splat(1.0),
                 should_collide: false,
                 ..default()
             }
@@ -580,7 +580,7 @@ fn test_resolve_sphere_aabb_collision_updates_velocity(case: ResolveSphereAabbCo
     let cuboid_entity = app
         .world_mut()
         .spawn((physics::components::CuboidCollider {
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },))
         .id();
     if let Some(collision_data) = case.collision {
