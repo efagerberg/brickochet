@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use test_case::test_case;
 
-use crate::{physics::collision_detection, test_utils};
+use crate::{physics::collision_detection, utils};
 
 #[derive(Clone, Default)]
 struct SweepAabbAabbCase {
@@ -15,7 +15,7 @@ fn assert_sweep_collision_approx_eq(
     actual: collision_detection::SweepCollision,
     expected: collision_detection::SweepCollision,
 ) {
-    test_utils::assertions::assert_floats_approx_eq(
+    utils::tests::assertions::assert_floats_approx_eq(
         [
             actual.t,
             actual.normal.x,
@@ -47,7 +47,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
@@ -67,7 +67,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
@@ -87,7 +87,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: None,
@@ -103,7 +103,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: None,
@@ -119,7 +119,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
@@ -139,7 +139,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: None,
@@ -155,7 +155,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
@@ -175,7 +175,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: None,
@@ -191,7 +191,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: None,
@@ -207,7 +207,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::new(5.0, 0.0, 0.0),
             velocity: Vec3::new(-5.0, 0.0, 0.0),
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
@@ -238,7 +238,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
@@ -259,7 +259,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {
@@ -280,7 +280,7 @@ fn assert_sweep_collision_approx_eq(
         b: collision_detection::AabbBodyData {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },
         dt: 1.0,
         expected: Some(collision_detection::SweepCollision {

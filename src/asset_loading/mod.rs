@@ -12,6 +12,6 @@ pub fn plugin(app: &mut App) {
     )
     .add_systems(
         Update,
-        systems::check_assets.run_if(in_state(states::GameState::LoadingAssets)),
+        systems::move_to_menu_when_assets_loaded.run_if(in_state(states::GameState::LoadingAssets)),
     );
 }

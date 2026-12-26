@@ -1,7 +1,7 @@
 use bevy::prelude::*;
+use test_case::test_case;
 
 use crate::gameplay::brick::key_frames;
-use test_case::test_case;
 
 struct SampleKeyFramesCase<T> {
     key_frames: Vec<key_frames::KeyFrame<T>>,
@@ -75,7 +75,7 @@ struct SampleKeyFramesCase<T> {
 #[test_case(
     SampleKeyFramesCase {
         key_frames: vec![
-            key_frames::KeyFrame::<Vec3> { t: 0.0, value: Vec3::new(0.0, 0.0, 0.0), interp: key_frames::Interpolation::Linear },
+            key_frames::KeyFrame::<Vec3> { t: 0.0, value: Vec3::ZERO, interp: key_frames::Interpolation::Linear },
             key_frames::KeyFrame::<Vec3> { t: 1.0, value: Vec3::new(10.0, 10.0, 5.0), interp: key_frames::Interpolation::Linear },
         ],
         t: 0.5,

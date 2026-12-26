@@ -1,76 +1,57 @@
 use bevy::prelude::*;
 
-use crate::audio;
-use crate::gameplay::brick::key_frames;
-use crate::gameplay::paddle;
-use crate::gameplay::player;
-use crate::gameplay::{brick, playfield};
-use crate::{health, physics, states};
-use rand::seq::SliceRandom;
+use crate::{
+    audio,
+    gameplay::{
+        brick::{self, key_frames, messages},
+        paddle, player, playfield,
+    },
+    health, physics, states,
+};
 
-pub fn spawn_brick_wall(
+type PaddleQueryFilter = (
+    With<paddle::components::Paddle>,
+    With<player::components::Player>,
+);
+
+const PLAYER_POSITION_OFFSET: f32 = 0.2;
+
+pub fn spawn_bricks(
     mut commands: Commands,
-    goal_query: Query<(
-        &playfield::components::Goal,
-        &Transform,
-        &physics::components::CuboidCollider,
-    )>,
+    enemy_goal_query: Query<
+        (&Transform, &physics::components::CuboidCollider),
+        With<playfield::components::EnemyGoal>,
+    >,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     asset_server: Res<AssetServer>,
-    brick_assets: ResMut<Assets<brick::assets::BrickAsset>>,
-    playfield: Res<playfield::resources::Playfield>,
+    brick_assets: Res<Assets<brick::assets::BrickAsset>>,
+    mut message_reader: MessageReader<messages::BrickSpawnMessage>,
 ) {
-    let (_, enemy_goal_transform, enemy_goal_collider) = goal_query
-        .iter()
-        .find(|(goal, _transform, _cuboid)| **goal == playfield::components::Goal::Enemy)
-        .expect("Missing enemy goal, cannot spawn brick wall");
+    let messages: Vec<&messages::BrickSpawnMessage> = message_reader.read().collect();
+    for (goal_transform, goal_collider) in enemy_goal_query {
+        // Level positions are relative to the center of the enemy goal,
+        // pushed in front of it.
+        let wall_depth = goal_collider.half_extents.z * 2.0;
+        let origin = goal_transform.translation + Vec3::new(0.0, 0.0, wall_depth + 0.1);
 
-    // Dimensions of the wall
-    let wall_width = enemy_goal_collider.half_extents.x * 2.0;
-    let wall_height = enemy_goal_collider.half_extents.y * 2.0;
-    let wall_depth = enemy_goal_collider.half_extents.z * 2.0;
+        for placement in messages.iter() {
+            let handle: Handle<brick::assets::BrickAsset> = asset_server.load(&placement.0.brick);
+            let Some(asset) = brick_assets.get(&handle) else {
+                error!("missing brick asset: {}", placement.0.brick);
+                continue;
+            };
 
-    // Brick size (uniform)
-    let brick_size = playfield.brick_size;
-
-    // How many bricks fit
-    let bricks_x = (wall_width / brick_size.x).floor() as i32;
-    let bricks_y = (wall_height / brick_size.y).floor() as i32;
-    let total_bricks = bricks_x * bricks_y;
-
-    // Total grid size
-    let total_width = bricks_x as f32 * brick_size.x;
-    let total_height = bricks_y as f32 * brick_size.y;
-
-    let brick_handles: Vec<&brick::assets::BrickAsset> = brick_assets.iter().map(|x| x.1).collect();
-
-    let mut rng = rand::rng();
-    let mut brick_order: Vec<usize> = (0..total_bricks as usize)
-        .map(|i| i % brick_handles.len())
-        .collect();
-    brick_order.shuffle(&mut rng);
-
-    for (index, asset_index) in (0..total_bricks).zip(brick_order.iter()) {
-        let x = index % bricks_x;
-        let y = index / bricks_x;
-
-        let pos = Vec3::new(
-            enemy_goal_transform.translation.x - total_width * 0.5 + x as f32 * brick_size.x,
-            enemy_goal_transform.translation.y - total_height * 0.5 + y as f32 * brick_size.y,
-            enemy_goal_transform.translation.z + wall_depth + 0.1,
-        );
-
-        let brick_asset = brick_handles[*asset_index];
-        spawn_brick(
-            &mut commands,
-            &mut meshes,
-            &mut materials,
-            &asset_server,
-            pos,
-            brick_size,
-            brick_asset.clone(),
-        );
+            spawn_brick(
+                &mut commands,
+                &mut meshes,
+                &mut materials,
+                &asset_server,
+                origin + placement.0.position,
+                placement.0.size.truncate(),
+                asset.clone(),
+            );
+        }
     }
 }
 
@@ -83,22 +64,19 @@ fn spawn_brick(
     size: Vec2,
     brick_asset: brick::assets::BrickAsset,
 ) {
-    // Outer black border (slightly larger)
     let border_padding = 0.25;
 
     let collider = physics::components::PlaneCollider {
         normal: Vec3::Z,
-        half_extents: Vec2::new(size.x * 0.5, size.y * 0.5),
+        half_extents: size * 0.5,
     };
 
     let healthy_color = LinearRgba::rgb(0.0, 1.0, 0.0);
     let critical_color = LinearRgba::rgb(1.0, 0.0, 0.0);
 
-    let sfx_with_handle = brick_asset.collision_sfx.and_then(|sfx| {
-        asset_server
-            .get_handle::<AudioSource>(&sfx.path)
-            .map(|h| (h, sfx.volume))
-    });
+    let sfx_with_handle = brick_asset
+        .collision_sfx
+        .map(|sfx| (asset_server.load::<AudioSource>(&sfx.path), sfx.volume));
 
     let brick_entity = commands
         .spawn((
@@ -106,11 +84,7 @@ fn spawn_brick(
             brick::components::Brick,
             collider,
             physics::components::StaticBody,
-            Transform::from_translation(Vec3::new(
-                position.x + collider.half_extents.x,
-                position.y + collider.half_extents.y,
-                position.z,
-            )),
+            Transform::from_translation(position), // already the center
             GlobalTransform::default(),
             Mesh3d(meshes.add(Plane3d::new(
                 collider.normal,
@@ -137,7 +111,7 @@ fn spawn_brick(
         ))
         .id();
 
-    if let Some((handle, volume)) = sfx_with_handle.clone() {
+    if let Some((handle, volume)) = sfx_with_handle {
         commands
             .entity(brick_entity)
             .insert(audio::components::CollisionSFX { handle, volume });
@@ -153,13 +127,6 @@ fn spawn_brick(
             .insert(brick::components::LightFX(light_fx.clone()));
     }
 }
-
-type PaddleQueryFilter = (
-    With<paddle::components::Paddle>,
-    With<player::components::Player>,
-);
-
-const PLAYER_POSITION_OFFSET: f32 = 0.2;
 
 pub fn initialize_ricochet_effect(
     mut ball_query: Query<

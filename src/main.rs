@@ -1,5 +1,4 @@
-use bevy::prelude::*;
-use bevy::window;
+use bevy::{prelude::*, window};
 use bevy_common_assets::ron;
 use bevy_inspector_egui::bevy_egui;
 
@@ -10,14 +9,12 @@ mod audio;
 mod gameplay;
 mod health;
 mod input;
+mod level;
 mod main_menu;
 mod physics;
 mod rendering;
-mod scene;
 mod states;
-
-#[cfg(test)]
-mod test_utils;
+mod utils;
 
 fn main() -> Result<(), BevyError> {
     let mut app = App::new();
@@ -37,19 +34,20 @@ fn main() -> Result<(), BevyError> {
             .set(AssetPlugin::default()),
         bevy_egui::EguiPlugin::default(),
         ron::RonAssetPlugin::<brick::assets::BrickAsset>::new(&["brick.ron"]),
+        ron::RonAssetPlugin::<level::assets::LevelAsset>::new(&["level.ron"]),
         bevy_framepace::FramepacePlugin,
     ))
     .add_plugins((
-        audio::plugin,
-        states::plugin,
         asset_loading::plugin,
-        scene::plugin,
+        audio::plugin,
         gameplay::plugin,
+        health::plugin,
+        input::plugin,
+        level::plugin,
+        main_menu::plugin,
         physics::plugin,
         rendering::plugin,
-        health::plugin,
-        main_menu::plugin,
-        input::plugin,
+        states::plugin,
     ))
     .add_systems(Startup, setup_egui_settings)
     .register_type::<physics::components::CuboidCollider>()

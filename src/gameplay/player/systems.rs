@@ -1,7 +1,6 @@
 use bevy::prelude::*;
 
-use crate::gameplay::player;
-use crate::{health, states};
+use crate::{gameplay::player, health, states};
 
 pub fn restart_on_player_death(
     player_query: Query<Entity, With<player::components::Player>>,

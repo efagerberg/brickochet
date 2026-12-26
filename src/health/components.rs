@@ -28,7 +28,7 @@ pub enum Affects {
     SelfAndOthers(Vec<Entity>),
 }
 
-#[derive(Component)]
+#[derive(Component, Clone)]
 pub struct ChangeOnCollision {
     pub delta: i16,
     pub affected: Affects,

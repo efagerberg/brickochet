@@ -1,7 +1,7 @@
 use bevy::{ecs::entity, prelude::*};
 use test_case::test_case;
 
-use crate::{physics, test_utils};
+use crate::{physics, utils};
 
 #[derive(Default)]
 struct ApplyVelocityCase {
@@ -94,7 +94,10 @@ fn test_apply_velocity_moves_transform(case: ApplyVelocityCase) {
     app.update();
 
     let transform = app.world().get::<Transform>(entity).unwrap();
-    test_utils::assertions::assert_vec3_approx_eq(transform.translation, case.expected_translation);
+    utils::tests::assertions::assert_vec3_approx_eq(
+        transform.translation,
+        case.expected_translation,
+    );
 }
 
 #[derive(Default)]
@@ -213,16 +216,20 @@ fn test_apply_curve_spin_adds_spin_to_transform(case: ApplyCurveSpinCase) {
     assert_eq!(expected, actual);
 }
 
+#[derive(Default)]
 struct CuboidProperties {
     translation: Vec3,
     half_extents: Vec3,
+    velocity: Option<Vec3>,
     should_collide: bool,
 }
 
+#[derive(Default)]
 struct PlaneProperties {
     translation: Vec3,
     half_extents: Vec2,
     normal: Vec3,
+    velocity: Option<Vec3>,
     should_collide: bool,
 }
 
@@ -238,22 +245,75 @@ struct DetectCollisionCase {
 
 #[test_case(
     DetectCollisionCase {
-        sphere_translation: Vec3::new(0.0, 0.0, 0.0),
+        sphere_translation: Vec3::ZERO,
         sphere_radius: 1.0,
-        sphere_velocity: Vec3::new(1.0, 1.0, 1.0),
+        sphere_velocity: Vec3::splat(1.0),
         cuboids: vec![
             CuboidProperties {
                 translation: Vec3::new(1.5, 0.0, 0.0),
-                half_extents: Vec3::new(1.0, 1.0, 1.0),
+                half_extents: Vec3::splat(1.0),
+                should_collide: true,
+                ..default()
+            }
+        ],
+        delta_secs: 1.0,
+        ..default()
+    }; "moving sphere collides with static cuboid")]
+#[test_case(
+    DetectCollisionCase {
+        sphere_translation: Vec3::ZERO,
+        sphere_radius: 1.0,
+        sphere_velocity: Vec3::ZERO,
+        cuboids: vec![
+            CuboidProperties {
+                translation: Vec3::new(2.0, 0.0, 0.0),
+                half_extents: Vec3::splat(1.0),
+                velocity: Some(Vec3::new(-1.0, 0.0, 0.0)),
+                should_collide: true,
+                ..default()
+            }
+        ],
+        delta_secs: 1.0,
+        ..default()
+    }; "moving cuboid collides with static sphere")]
+#[test_case(
+    DetectCollisionCase {
+        sphere_translation: Vec3::ZERO,
+        sphere_radius: 1.0,
+        sphere_velocity: Vec3::splat(1.0),
+        planes: vec![
+            PlaneProperties {
+                translation: Vec3::new(1.0, 0.0, 0.0),
+                half_extents: Vec2::new(1.0, 1.0),
+                normal: Vec3::new(-1.0, -1.0, -1.0),
+                should_collide: true,
+                ..default()
+            }
+        ],
+        delta_secs: 1.0,
+        ..default()
+    }; "moving sphere collides with static plane"
+)]
+#[test_case(
+    DetectCollisionCase {
+        sphere_translation: Vec3::ZERO,
+        sphere_radius: 1.0,
+        sphere_velocity: Vec3::ZERO,
+        planes: vec![
+            PlaneProperties {
+                translation: Vec3::new(2.0, 0.0, 0.0),
+                half_extents: Vec2::new(1.0, 1.0),
+                velocity: Some(Vec3::new(-1.0, 0.0, 0.0)),
+                normal: Vec3::new(-1.0, 0.0, 0.0),
                 should_collide: true,
             }
         ],
         delta_secs: 1.0,
         ..default()
-    }; "sphere collides with cuboid")]
+    }; "moving plane collides with static sphere")]
 #[test_case(
     DetectCollisionCase {
-        sphere_translation: Vec3::new(0.0, 0.0, 0.0),
+        sphere_translation: Vec3::ZERO,
         sphere_radius: 0.1,
         sphere_velocity: Vec3::new(1.0, 0.0, 0.0),
         cuboids: vec![
@@ -262,12 +322,14 @@ struct DetectCollisionCase {
                 translation: Vec3::new(0.8, 0.0, 0.0),
                 half_extents: Vec3::new(0.1, 0.1, 0.1),
                 should_collide: false,
+                ..default()
             },
             CuboidProperties {
                 // Closer: sphere reaches this second
                 translation: Vec3::new(0.5, 0.0, 0.0),
                 half_extents: Vec3::new(0.1, 0.1, 0.1),
                 should_collide: false,
+                ..default()
             }
         ],
         planes: vec![
@@ -277,6 +339,7 @@ struct DetectCollisionCase {
                 half_extents: Vec2::new(0.1, 0.1),
                 normal: Vec3::new(-1.0, 0.0, 0.0),
                 should_collide: true,
+                ..default()
             }
         ],
         delta_secs: 1.0,
@@ -284,7 +347,7 @@ struct DetectCollisionCase {
     }; "only detects earliest collision (earliest listed last)")]
 #[test_case(
     DetectCollisionCase {
-        sphere_translation: Vec3::new(0.0, 0.0, 0.0),
+        sphere_translation: Vec3::ZERO,
         sphere_radius: 0.1,
         sphere_velocity: Vec3::new(1.0, 0.0, 0.0),
         cuboids: vec![
@@ -293,12 +356,14 @@ struct DetectCollisionCase {
                 translation: Vec3::new(0.5, 0.0, 0.0),
                 half_extents: Vec3::new(0.1, 0.1, 0.1),
                 should_collide: true,
+                ..default()
             },
             CuboidProperties {
                 // Farther along the path: sphere reaches this second.
                 translation: Vec3::new(0.8, 0.0, 0.0),
                 half_extents: Vec3::new(0.1, 0.1, 0.1),
                 should_collide: false,
+                ..default()
             },
         ],
         planes: vec![
@@ -308,6 +373,7 @@ struct DetectCollisionCase {
                 half_extents: Vec2::new(0.1, 0.1),
                 normal: Vec3::new(-1.0, 0.0, 0.0),
                 should_collide: false,
+                ..default()
             }
         ],
         delta_secs: 1.0,
@@ -315,44 +381,29 @@ struct DetectCollisionCase {
     }; "only detects earliest collision (earliest listed first)")]
 #[test_case(
     DetectCollisionCase {
-        sphere_translation: Vec3::new(0.0, 0.0, 0.0),
+        sphere_translation: Vec3::ZERO,
         sphere_radius: 1.0,
-        sphere_velocity: Vec3::new(1.0, 1.0, 1.0),
+        sphere_velocity: Vec3::splat(1.0),
         cuboids: vec![
             CuboidProperties {
                 translation: Vec3::new(4.0, 0.0, 0.0),
-                half_extents: Vec3::new(1.0, 1.0, 1.0),
+                half_extents: Vec3::splat(1.0),
                 should_collide: false,
+                ..default()
             }
         ],
         planes: vec![
             PlaneProperties {
                 translation: Vec3::new(5.0, 0.0, 0.0),
                 half_extents: Vec2::new(1.0, 1.0),
-                normal: Vec3::new(1.0, 1.0, 1.0),
+                normal: Vec3::splat(1.0),
                 should_collide: false,
+                ..default()
             }
         ],
         delta_secs: 1.0,
         ..default()
     }; "no collision"
-)]
-#[test_case(
-    DetectCollisionCase {
-        sphere_translation: Vec3::new(0.0, 0.0, 0.0),
-        sphere_radius: 1.0,
-        sphere_velocity: Vec3::new(1.0, 1.0, 1.0),
-        planes: vec![
-            PlaneProperties {
-                translation: Vec3::new(1.0, 0.0, 0.0),
-                half_extents: Vec2::new(1.0, 1.0),
-                normal: Vec3::new(-1.0, -1.0, -1.0),
-                should_collide: true,
-            }
-        ],
-        delta_secs: 1.0,
-        ..default()
-    }; "collides with plane"
 )]
 fn test_detect_collisions(case: DetectCollisionCase) {
     let mut app = App::new();
@@ -383,6 +434,11 @@ fn test_detect_collisions(case: DetectCollisionCase) {
                     },
                 ))
                 .id();
+            if let Some(velocity) = props.velocity {
+                app.world_mut()
+                    .entity_mut(entity)
+                    .insert(physics::components::Velocity(velocity));
+            }
             (entity, props)
         })
         .collect();
@@ -401,6 +457,11 @@ fn test_detect_collisions(case: DetectCollisionCase) {
                     },
                 ))
                 .id();
+            if let Some(velocity) = props.velocity {
+                app.world_mut()
+                    .entity_mut(entity)
+                    .insert(physics::components::Velocity(velocity));
+            }
             (entity, props)
         })
         .collect();
@@ -519,7 +580,7 @@ fn test_resolve_sphere_aabb_collision_updates_velocity(case: ResolveSphereAabbCo
     let cuboid_entity = app
         .world_mut()
         .spawn((physics::components::CuboidCollider {
-            half_extents: Vec3::new(1.0, 1.0, 1.0),
+            half_extents: Vec3::splat(1.0),
         },))
         .id();
     if let Some(collision_data) = case.collision {
